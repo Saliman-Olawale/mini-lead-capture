@@ -1,0 +1,23 @@
+# hub (Spring Boot)
+hub/target/
+hub/leads-export.csv
+leads-export.csv
+*.class
+.idea/
+*.iml
+.vscode/
+
+# web (Angular), une fois généré
+web/node_modules/
+web/dist/
+web/coverage/
+web/.angular/
+web/test-results/
+web/playwright-report/
+
+# Salesforce
+salesforce/.sfdx/
+salesforce/.sf/
+
+#IntelliJ
+out/

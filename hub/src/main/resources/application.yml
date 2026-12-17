@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: mini-lead-capture
+  datasource:
+    url: jdbc:postgresql://localhost:5432/leadcapture
+    username: leadcapture
+    password: leadcapture
+  jpa:
+    hibernate:
+      ddl-auto: validate   # le schéma vient de Flyway, jamais de Hibernate
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+# Profil par défaut : CSV (pas besoin d'org Salesforce pour développer/tester).
+# Lancer avec --spring.profiles.active=salesforce + salesforce.* pour pousser en vrai.
+salesforce:
+  base-url: ${SALESFORCE_BASE_URL:https://example.my.salesforce.com}
+  access-token: ${SALESFORCE_ACCESS_TOKEN:changeme}
