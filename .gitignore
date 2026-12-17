@@ -20,4 +20,4 @@ salesforce/.sfdx/
 salesforce/.sf/
 
 #IntelliJ
-out/
+/out/

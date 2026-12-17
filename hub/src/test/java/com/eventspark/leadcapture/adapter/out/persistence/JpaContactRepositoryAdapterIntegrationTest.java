@@ -1,0 +1,41 @@
+package com.eventspark.leadcapture.adapter.out.persistence;
+
+import com.eventspark.leadcapture.domain.Contact;
+import com.eventspark.leadcapture.port.out.ContactRepositoryPort;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Intégration de composants (ISTQB) : adaptateur JPA + vrai PostgreSQL en
+ * conteneur + migrations Flyway. Docker doit tourner sur la machine (ou le
+ * runner CI). La version de l'image doit suivre celle de votre projet Neon.
+ */
+@SpringBootTest
+@Testcontainers
+class JpaContactRepositoryAdapterIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18");
+
+    @Autowired
+    private ContactRepositoryPort repository;
+
+    @Test
+    void un_contact_sauvegarde_est_relu_a_l_identique() {
+        Contact contact = Contact.capture("Ada Lovelace", "ada@example.com", null);
+
+        repository.save(contact);
+
+        Contact relu = repository.findById(contact.id()).orElseThrow();
+        assertEquals("ada@example.com", relu.email());
+        assertEquals("[Not provided]", relu.company());
+    }
+}
