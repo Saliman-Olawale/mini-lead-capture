@@ -2,7 +2,7 @@ spring:
   application:
     name: mini-lead-capture
   datasource:
-    url: jdbc:postgresql://localhost:5432/leadcapture
+    url: jdbc:postgresql://localhost:5433/leadcapture
     username: leadcapture
     password: leadcapture
   jpa:
