@@ -1,0 +1,7 @@
+name: Salesforce Environnment
+variables:
+  - name: instanceUrl
+    value: https://olawalesaliman-dev-ed.develop.my.salesforce.com
+    description: ""
+  - secret: true
+    name: accessToken
