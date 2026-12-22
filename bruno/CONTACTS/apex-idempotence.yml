@@ -1,0 +1,21 @@
+info:
+  name: apex-idempotence
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{instanceUrl}}/services/apexrest/contact"
+  body:
+    type: json
+    data: '{ "externalId": "test-idem-001", "fullName": "Grace Hopper", "email": "grace@example.com", "company": "Navy" }'
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
