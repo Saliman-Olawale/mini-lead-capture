@@ -3,11 +3,12 @@ import java.net.http.HttpClient;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 
 import com.eventspark.leadcapture.domain.Contact;
+import com.eventspark.leadcapture.port.out.CrmRejectedException;
+import com.eventspark.leadcapture.port.out.CrmUnavailableException;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
@@ -58,11 +59,32 @@ class SalesforceCrmAdapterContractTest {
     }
 
     @Test
-    void une_erreur_400_de_salesforce_remonte_en_exception() {
+    void un_400_de_salesforce_devient_un_refus_avec_le_message_de_l_apex() {
         salesforce.stubFor(post("/services/apexrest/contact")
-                .willReturn(aResponse().withStatus(400)));
+                .willReturn(aResponse().withStatus(400)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                            {"leadId":null,"status":"email invalide"}
+                            """)));
 
-        assertThrows(HttpClientErrorException.BadRequest.class,
+        CrmRejectedException e = assertThrows(CrmRejectedException.class,
+                () -> adapter.pushLead(Contact.capture("Ada", "ada@example.com", "Acme")));
+        assertEquals("email invalide", e.getMessage());
+    }
+
+    @Test
+    void un_401_jeton_expire_n_est_pas_un_refus_des_donnees() {
+        salesforce.stubFor(post("/services/apexrest/contact").willReturn(aResponse().withStatus(401)));
+
+        assertThrows(CrmUnavailableException.class,
+                () -> adapter.pushLead(Contact.capture("Ada", "ada@example.com", "Acme")));
+    }
+
+    @Test
+    void un_500_de_salesforce_devient_une_indisponibilite() {
+        salesforce.stubFor(post("/services/apexrest/contact").willReturn(aResponse().withStatus(500)));
+
+        assertThrows(CrmUnavailableException.class,
                 () -> adapter.pushLead(Contact.capture("Ada", "ada@example.com", "Acme")));
     }
 }

@@ -4,7 +4,11 @@ import com.eventspark.leadcapture.domain.Contact;
 import com.eventspark.leadcapture.domain.ContactId;
 import com.eventspark.leadcapture.port.in.CaptureContactUseCase;
 import com.eventspark.leadcapture.port.in.FindContactUseCase;
+import com.eventspark.leadcapture.port.out.CrmRejectedException;
+import com.eventspark.leadcapture.port.out.CrmUnavailableException;
+
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -48,6 +52,18 @@ public class ContactController {
     @ExceptionHandler(IllegalArgumentException.class)
     ProblemDetail onInvalidContact(IllegalArgumentException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    /** Le CRM refuse les données : 422, que le front classe en refus définitif. */
+    @ExceptionHandler(CrmRejectedException.class)
+    ProblemDetail onCrmRejected(CrmRejectedException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(422), e.getMessage());
+    }
+
+    /** Le CRM est indisponible : 503, que le front classe en échec passager (il réessaiera). */
+    @ExceptionHandler(CrmUnavailableException.class)
+    ProblemDetail onCrmUnavailable(CrmUnavailableException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "CRM momentanément indisponible");
     }
 
     public record ContactRequest(String fullName, String email, String company) {}

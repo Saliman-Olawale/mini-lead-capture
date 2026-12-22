@@ -52,4 +52,21 @@ private class ContactLeadServiceTest {
 
         System.assertEquals(400, RestContext.response.statusCode);
     }
+
+    @isTest
+    static void email_sans_extension_est_rejete_sans_creer_de_lead() {
+        RestRequest req = new RestRequest();
+        req.requestBody = Blob.valueOf(
+                '{"externalId":"ext-4","fullName":"Sample Test","email":"sample@gmail","company":"Acme"}');
+        RestContext.request = req;
+        RestContext.response = new RestResponse();
+
+        Test.startTest();
+        ContactLeadService.LeadResponse response = ContactLeadService.createLead();
+        Test.stopTest();
+
+        System.assertEquals(400, RestContext.response.statusCode);
+        System.assertEquals('email invalide', response.status);
+        System.assertEquals(0, [SELECT COUNT() FROM Lead WHERE External_Id__c = 'ext-4']);
+    }
 }
