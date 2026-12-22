@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { CaptureOutcome, CaptureService } from './capture.service';
+import { strictEmail } from './email.validator';
 
 /** Tout ce que le formulaire peut afficher : un seul état à la fois. */
 type FormStatus =
@@ -28,7 +29,7 @@ export class CaptureForm {
 
   protected readonly form = this.fb.group({
     fullName: ['', [Validators.required, Validators.maxLength(MAX_LENGTH)]],
-    email: ['', [Validators.required, Validators.email, Validators.maxLength(MAX_LENGTH)]],
+    email: ['', [Validators.required, strictEmail, Validators.maxLength(MAX_LENGTH)]],
     company: ['', [Validators.maxLength(MAX_LENGTH)]],
   });
 

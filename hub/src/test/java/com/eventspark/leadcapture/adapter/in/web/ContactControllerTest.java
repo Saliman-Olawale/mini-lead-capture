@@ -1,6 +1,8 @@
 package com.eventspark.leadcapture.adapter.in.web;
 
 import com.eventspark.leadcapture.port.in.FindContactUseCase;
+import com.eventspark.leadcapture.port.out.CrmRejectedException;
+
 import java.util.Optional;
 import java.util.UUID;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -89,4 +91,17 @@ class ContactControllerTest {
 
         verifyNoInteractions(findContact);
     }
+
+    @Test
+void un_refus_du_crm_devient_un_422() throws Exception {
+    when(captureContact.capture(any())).thenThrow(new CrmRejectedException("email invalide"));
+
+    mockMvc.perform(post("/api/contacts")
+                    .contentType("application/json")
+                    .content("""
+                        {"fullName":"Ada Lovelace","email":"ada@example.com"}
+                        """))
+            .andExpect(status().isUnprocessableContent())
+            .andExpect(jsonPath("$.detail").value("email invalide"));
+}
 }

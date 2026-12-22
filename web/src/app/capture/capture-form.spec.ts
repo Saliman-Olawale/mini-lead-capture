@@ -90,4 +90,16 @@ describe('CaptureForm', () => {
     await vi.waitFor(() => expect(statusText()).toContain('refusé'));
     expect(el.querySelector<HTMLInputElement>('#email')!.value).toBe('ada@example.com');
   });
+
+  it('bloque un email sans extension de domaine (refusé par Salesforce)', async () => {
+  await setup();
+
+  type('fullName', 'Ada Lovelace');
+  type('email', 'sample@gmail');
+  await submit();
+
+  expect(service.capture).not.toHaveBeenCalled();
+  expect(el.textContent).toContain("Format d'email invalide");
+    });
+
 });

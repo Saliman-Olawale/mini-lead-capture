@@ -86,4 +86,12 @@ class ContactServiceTest {
 
         assertTrue(found.isEmpty());
     }
+
+    @Test
+    void capture_avec_un_email_sans_extension_est_rejetee() {
+        ContactService service = new ContactService(new InMemoryContactRepository(), new SpyCrm());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.capture(new CaptureCommand("Ada Lovelace", "sample@gmail", "Acme")));
+    }
 }

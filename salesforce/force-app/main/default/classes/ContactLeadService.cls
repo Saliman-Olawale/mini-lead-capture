@@ -1,32 +1,33 @@
-/**
- * Point d'entrée Apex REST appelé par le SalesforceCrmAdapter côté Spring Boot.
- * Miroir simplifié de votre vrai adaptateur Salesforce (ADR-002/009) :
- * on reçoit un contact externe et on crée (ou retrouve) un Lead.
- */
 @RestResource(urlMapping='/contact/*')
 global with sharing class ContactLeadService {
 
+    /** Même règle que le front et le hub : domaine public avec extension. */
+    private static final Pattern EMAIL = Pattern.compile(
+            '^[A-Za-z0-9.!#$%&\'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,}$');
+
+    /** Erreurs Salesforce qui signifient « données invalides » (à distinguer d'un problème de droits). */
+    private static final Set<StatusCode> DATA_ERRORS = new Set<StatusCode>{
+            StatusCode.INVALID_EMAIL_ADDRESS,
+            StatusCode.REQUIRED_FIELD_MISSING,
+            StatusCode.STRING_TOO_LONG,
+            StatusCode.FIELD_CUSTOM_VALIDATION_EXCEPTION
+    };
+
     @HttpPost
     global static LeadResponse createLead() {
-        RestRequest req = RestContext.request;
         LeadRequest body = (LeadRequest) JSON.deserialize(
-                req.requestBody.toString(), LeadRequest.class);
+                RestContext.request.requestBody.toString(), LeadRequest.class);
 
-        if (String.isBlank(body.email)) {
-            // Miroir de la décision D4 de votre audit : pas de Lead sans email.
-            RestContext.response.statusCode = 400;
-            return new LeadResponse(null, 'email est obligatoire');
+        if (String.isBlank(body.email) || !EMAIL.matcher(body.email).matches()) {
+            return badRequest('email invalide');
         }
 
-        // Idempotence par External Id, comme vos captures hors ligne (UUID client).
-        // Une liste, jamais une assignation directe : une requête sans résultat
-        // sur un sObject unique lève une exception en Apex.
         List<Lead> existing = [
                 SELECT Id FROM Lead
                 WHERE External_Id__c = :body.externalId
+                WITH USER_MODE
                 LIMIT 1
         ];
-
         if (!existing.isEmpty()) {
             return new LeadResponse(existing[0].Id, 'already_exists');
         }
@@ -39,9 +40,21 @@ global with sharing class ContactLeadService {
                 Email = body.email,
                 Company = String.isBlank(body.company) ? '[Not provided]' : body.company
         );
-        insert newLead;
 
+        try {
+            insert as user newLead;
+        } catch (DmlException e) {
+            if (DATA_ERRORS.contains(e.getDmlType(0))) {
+                return badRequest(e.getDmlMessage(0));
+            }
+            throw e; // droits, verrouillage... : vraie erreur serveur, le hub réessaiera
+        }
         return new LeadResponse(newLead.Id, 'created');
+    }
+
+    private static LeadResponse badRequest(String message) {
+        RestContext.response.statusCode = 400;
+        return new LeadResponse(null, message);
     }
 
     global class LeadRequest {
