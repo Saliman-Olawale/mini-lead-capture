@@ -1,0 +1,56 @@
+:host {
+  display: block;
+  max-width: 28rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  font-family: system-ui, sans-serif;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+}
+
+input {
+  min-height: 44px;          // cible tactile minimale
+  padding: 0 0.75rem;
+  font-size: 1rem;           // 16 px : évite le zoom automatique d'iOS
+  border: 1px solid #767676;
+  border-radius: 0.5rem;
+
+  &[aria-invalid='true'] { border-color: #b3261e; }
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 3px solid #1a73e8;
+  outline-offset: 2px;
+}
+
+button[type='submit'] {
+  width: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+  color: #fff;
+  background: #1a73e8;
+  border: 0;
+  border-radius: 0.5rem;
+  cursor: pointer;
+
+  &:disabled { opacity: 0.6; cursor: progress; }
+}
+
+.link {
+  min-height: 44px;
+  background: none;
+  border: 0;
+  color: #1a73e8;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.error { margin: 0; font-size: 0.875rem; color: #b3261e; }
+.optional { font-weight: normal; color: #5f6368; }
+.status, .queue { min-height: 1.5rem; }

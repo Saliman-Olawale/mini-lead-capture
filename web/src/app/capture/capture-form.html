@@ -1,0 +1,69 @@
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <h1>Nouveau contact</h1>
+
+  <div class="field">
+    <label for="fullName">Nom complet</label>
+    <input id="fullName" formControlName="fullName" autocomplete="name"
+           [attr.aria-invalid]="isInvalid('fullName')" aria-describedby="fullName-error" />
+    @if (hasError('fullName', 'required')) {
+    <p id="fullName-error" class="error">Le nom est obligatoire.</p>
+    }
+  </div>
+
+  <div class="field">
+    <label for="email">Email</label>
+    <input id="email" type="email" inputmode="email" formControlName="email" autocomplete="email"
+           [attr.aria-invalid]="isInvalid('email')" aria-describedby="email-error" />
+    @if (hasError('email', 'required')) {
+    <p id="email-error" class="error">L'email est obligatoire.</p>
+    } @else if (hasError('email', 'email')) {
+    <p id="email-error" class="error">Format d'email invalide.</p>
+    }
+  </div>
+
+  <div class="field">
+    <label for="company">Société <span class="optional">(facultatif)</span></label>
+    <input id="company" formControlName="company" autocomplete="organization" />
+  </div>
+
+  @let s = status();
+  <button type="submit" [disabled]="s.kind === 'submitting'">
+    {{ s.kind === 'submitting' ? 'Enregistrement…' : 'Enregistrer' }}
+  </button>
+
+  <!-- Toujours présente dans la page : les lecteurs d'écran annoncent ce qui y change. -->
+  <p class="status" role="status" aria-live="polite">
+    @if (s.kind === 'sent') {
+    Contact envoyé.
+    } @else if (s.kind === 'queued') {
+      Envoi impossible pour le moment : contact enregistré sur l'appareil, il sera envoyé automatiquement.    } @else if (s.kind === 'rejected') {
+    Contact refusé par le serveur : {{ s.reason }}
+    } @else if (s.kind === 'error') {
+    {{ s.reason }}
+    }
+  </p>
+</form>
+
+<p class="queue" aria-live="polite">
+  @let pending = capture.pending();
+  @if (pending > 0) {
+  {{ pending }} {{ pending === 1 ? 'contact en attente' : 'contacts en attente' }} d'envoi
+  @if (capture.syncing()) { — synchronisation en cours… }
+  }
+</p>
+
+@if (capture.hasRejected()) {
+<section aria-labelledby="rejected-title">
+  <h2 id="rejected-title">Contacts refusés</h2>
+  <ul>
+    @for (r of capture.rejected(); track r.draft.clientCaptureId) {
+    <li>
+      {{ r.draft.fullName }} ({{ r.draft.email }}) : {{ r.reason }}
+      <button type="button" class="link" (click)="capture.dismissRejected(r.draft.clientCaptureId)">
+        Ignorer
+      </button>
+    </li>
+    }
+  </ul>
+</section>
+}
