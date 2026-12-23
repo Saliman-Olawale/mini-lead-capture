@@ -23,15 +23,22 @@ public class JpaContactRepositoryAdapter implements ContactRepositoryPort {
 
     @Override
     public Contact save(Contact contact) {
-        ContactEntity entity = new ContactEntity(
-                contact.id().value(), contact.fullName(), contact.email(), contact.company(), contact.capturedAt());
-        jpaRepository.save(entity);
+       
+        jpaRepository.save(toEntity(contact));
         return contact;
     }
 
     @Override
     public Optional<Contact> findById(ContactId id) {
-        return jpaRepository.findById(id.value())
-                .map(e -> new Contact(ContactId.of(e.getId()), e.getFullName(), e.getEmail(), e.getCompany(), e.getCapturedAt()));
+        return jpaRepository.findById(id.value()).map(JpaContactRepositoryAdapter::toDomain);
+    }
+
+    private static ContactEntity toEntity(Contact c) {
+        return new ContactEntity(c.id().value(), c.firstName(), c.lastName(), c.email(), c.company(), c.capturedAt());
+    }
+
+    private static Contact toDomain(ContactEntity e) {
+        return new Contact(ContactId.of(e.getId()), e.getFirstName(), e.getLastName(),
+                e.getEmail(), e.getCompany(), e.getCapturedAt());
     }
 }

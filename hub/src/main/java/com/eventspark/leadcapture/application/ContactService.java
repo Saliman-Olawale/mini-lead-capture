@@ -29,7 +29,7 @@ public class ContactService implements CaptureContactUseCase, FindContactUseCase
 
     @Override
     public Contact capture(CaptureCommand command) {
-        Contact contact = Contact.capture(command.fullName(), command.email(), command.company());
+        Contact contact = Contact.capture(command.firstName(), command.lastName(), command.email(), command.company());
         Contact saved = repository.save(contact);
         // Pattern outbox simplifié : dans la vraie archi, ce push serait asynchrone
         // (Cloud Scheduler / outbox table). Ici, synchrone pour rester lisible.

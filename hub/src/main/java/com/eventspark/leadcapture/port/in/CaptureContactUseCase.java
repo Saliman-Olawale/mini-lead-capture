@@ -11,5 +11,5 @@ public interface CaptureContactUseCase {
 
     Contact capture(CaptureCommand command);
 
-    record CaptureCommand(String fullName, String email, String company) {}
+    record CaptureCommand(String firstName, String lastName, String email, String company) {}
 }

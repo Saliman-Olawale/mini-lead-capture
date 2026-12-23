@@ -6,7 +6,7 @@ import { IndexedDbOfflineQueue } from './offline-queue';
 
 /** Fabrique un brouillon de test, avec une date de saisie contrôlée. */
 function draft(id: string, capturedAt: string): ContactDraft {
-  return { clientCaptureId: id, fullName: `Contact ${id}`, email: `${id}@example.com`, capturedAt };
+  return { clientCaptureId: id, firstName: 'Contact', lastName: id, email: `${id}@example.com`, capturedAt };
 }
 
 describe('IndexedDbOfflineQueue', () => {

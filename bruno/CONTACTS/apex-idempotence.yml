@@ -8,7 +8,7 @@ http:
   url: "{{instanceUrl}}/services/apexrest/contact"
   body:
     type: json
-    data: '{ "externalId": "test-idem-001", "fullName": "Grace Hopper", "email": "grace@example.com", "company": "Navy" }'
+    data: '{ "externalId": "test-idem-002", "firstName": "Grace", "lastName": "Hopper", "email": "grace@example.com", "company": "Navy" }'
   auth:
     type: bearer
     token: "{{accessToken}}"

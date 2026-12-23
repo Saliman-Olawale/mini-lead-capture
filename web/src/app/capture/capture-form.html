@@ -1,13 +1,24 @@
 <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
   <h1>Nouveau contact</h1>
 
-  <div class="field">
-    <label for="fullName">Nom complet</label>
-    <input id="fullName" formControlName="fullName" autocomplete="name"
-           [attr.aria-invalid]="isInvalid('fullName')" aria-describedby="fullName-error" />
-    @if (hasError('fullName', 'required')) {
-    <p id="fullName-error" class="error">Le nom est obligatoire.</p>
-    }
+  <div class="name-row">
+    <div class="field">
+      <label for="firstName">Prénom</label>
+      <input id="firstName" formControlName="firstName" autocomplete="given-name" autocapitalize="words"
+             [attr.aria-invalid]="isInvalid('firstName')" aria-describedby="firstName-error" />
+      @if (hasError('firstName', 'required')) {
+        <p id="firstName-error" class="error">Le prénom est obligatoire.</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="lastName">Nom</label>
+      <input id="lastName" formControlName="lastName" autocomplete="family-name" autocapitalize="words"
+             [attr.aria-invalid]="isInvalid('lastName')" aria-describedby="lastName-error" />
+      @if (hasError('lastName', 'required')) {
+        <p id="lastName-error" class="error">Le nom est obligatoire.</p>
+      }
+    </div>
   </div>
 
   <div class="field">
@@ -15,9 +26,9 @@
     <input id="email" type="email" inputmode="email" formControlName="email" autocomplete="email"
            [attr.aria-invalid]="isInvalid('email')" aria-describedby="email-error" />
     @if (hasError('email', 'required')) {
-    <p id="email-error" class="error">L'email est obligatoire.</p>
+      <p id="email-error" class="error">L'email est obligatoire.</p>
     } @else if (hasError('email', 'email')) {
-    <p id="email-error" class="error">Format d'email invalide.</p>
+      <p id="email-error" class="error">Format d'email invalide.</p>
     }
   </div>
 
@@ -34,12 +45,13 @@
   <!-- Toujours présente dans la page : les lecteurs d'écran annoncent ce qui y change. -->
   <p class="status" role="status" aria-live="polite">
     @if (s.kind === 'sent') {
-    Contact envoyé.
+      Contact envoyé.
     } @else if (s.kind === 'queued') {
-      Envoi impossible pour le moment : contact enregistré sur l'appareil, il sera envoyé automatiquement.    } @else if (s.kind === 'rejected') {
-    Contact refusé par le serveur : {{ s.reason }}
+      Envoi impossible pour le moment : contact enregistré sur l'appareil, il sera envoyé automatiquement.
+    } @else if (s.kind === 'rejected') {
+      Contact refusé par le serveur : {{ s.reason }}
     } @else if (s.kind === 'error') {
-    {{ s.reason }}
+      {{ s.reason }}
     }
   </p>
 </form>
@@ -47,23 +59,23 @@
 <p class="queue" aria-live="polite">
   @let pending = capture.pending();
   @if (pending > 0) {
-  {{ pending }} {{ pending === 1 ? 'contact en attente' : 'contacts en attente' }} d'envoi
-  @if (capture.syncing()) { — synchronisation en cours… }
+    {{ pending }} {{ pending === 1 ? 'contact en attente' : 'contacts en attente' }} d'envoi
+    @if (capture.syncing()) { — synchronisation en cours… }
   }
 </p>
 
 @if (capture.hasRejected()) {
-<section aria-labelledby="rejected-title">
-  <h2 id="rejected-title">Contacts refusés</h2>
-  <ul>
-    @for (r of capture.rejected(); track r.draft.clientCaptureId) {
-    <li>
-      {{ r.draft.fullName }} ({{ r.draft.email }}) : {{ r.reason }}
-      <button type="button" class="link" (click)="capture.dismissRejected(r.draft.clientCaptureId)">
-        Ignorer
-      </button>
-    </li>
-    }
-  </ul>
-</section>
+  <section aria-labelledby="rejected-title">
+    <h2 id="rejected-title">Contacts refusés</h2>
+    <ul>
+      @for (r of capture.rejected(); track r.draft.clientCaptureId) {
+        <li>
+          {{ r.draft.firstName }} {{ r.draft.lastName }} ({{ r.draft.email }}) : {{ r.reason }}
+          <button type="button" class="link" (click)="capture.dismissRejected(r.draft.clientCaptureId)">
+            Ignorer
+          </button>
+        </li>
+      }
+    </ul>
+  </section>
 }

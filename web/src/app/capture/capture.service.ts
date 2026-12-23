@@ -1,5 +1,5 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { ContactDraft, newDraft } from './contact';
+import { ContactDraft, ContactInput, newDraft } from './contact';
 import { ContactApiPort, RejectedSendError } from './contact-api';
 import { OfflineQueuePort } from './offline-queue';
 
@@ -66,21 +66,22 @@ export class CaptureService {
     this.kick();
   }
 
-  /** Capture un contact. Ne perd jamais la saisie : elle est en file avant toute tentative d'envoi. */
-  async capture(fullName: string, email: string, company?: string): Promise<CaptureOutcome> {
-    const draft = newDraft(fullName, email, company);
-    const id = draft.clientCaptureId;
-    this.awaiting.add(id);
-    try {
-      await this.queue.enqueue(draft);
-      await this.refreshPending();
-      await this.drain();
-      return this.settled.get(id) ?? { kind: 'queued' };
-    } finally {
-      this.awaiting.delete(id);
-      this.settled.delete(id);
+    /** Capture un contact. Ne perd jamais la saisie : elle est en file avant toute tentative d'envoi. */
+
+  async capture(input: ContactInput): Promise<CaptureOutcome> {
+      const draft = newDraft(input);
+      const id = draft.clientCaptureId;
+      this.awaiting.add(id);
+      try {
+        await this.queue.enqueue(draft);
+        await this.refreshPending();
+        await this.drain();
+        return this.settled.get(id) ?? { kind: 'queued' };
+      } finally {
+        this.awaiting.delete(id);
+        this.settled.delete(id);
+      }
     }
-  }
 
   /** Vide la file vers le hub. Un seul vidage à la fois : les appels concurrents partagent le même. */
   drain(): Promise<void> {

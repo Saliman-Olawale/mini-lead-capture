@@ -27,7 +27,8 @@ export class RejectedSendError extends Error {
 
 /** Ce que le hub attend : uniquement ces trois champs (voir ContactRequest côté Java). */
 interface ContactRequest {
-  fullName: string;
+  firstName: string;
+  lastName: string;
   email: string;
   company?: string;
 }
@@ -44,7 +45,8 @@ export class HttpContactApi extends ContactApiPort {
 
   override async send(draft: ContactDraft): Promise<void> {
     const body: ContactRequest = {
-      fullName: draft.fullName,
+      firstName: draft.firstName,
+      lastName: draft.lastName,
       email: draft.email,
       company: draft.company,
     };

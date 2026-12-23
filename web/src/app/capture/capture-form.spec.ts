@@ -40,6 +40,13 @@ describe('CaptureForm', () => {
     input.dispatchEvent(new Event('blur'));
   }
 
+  /** Remplit un contact valide ; chaque test ne change que ce qu'il vérifie. */
+  function fillValid(overrides: Partial<Record<'firstName' | 'lastName' | 'email', string>> = {}): void {
+    type('firstName', overrides.firstName ?? 'Ada');
+    type('lastName', overrides.lastName ?? 'Lovelace');
+    type('email', overrides.email ?? 'ada@example.com');
+  }
+
   async function submit(): Promise<void> {
     el.querySelector('form')!.dispatchEvent(new Event('submit'));
     await fixture.whenStable();
@@ -50,19 +57,40 @@ describe('CaptureForm', () => {
   it('envoie un contact valide, sans espaces superflus, et confirme l’envoi', async () => {
     await setup({ kind: 'sent' });
 
-    type('fullName', '  Ada Lovelace ');
-    type('email', 'ada@example.com');
+    fillValid({ firstName: '  Ada ', lastName: ' Lovelace  ' });
     await submit();
 
-    expect(service.capture).toHaveBeenCalledWith('Ada Lovelace', 'ada@example.com', undefined);
+    expect(service.capture).toHaveBeenCalledWith({
+      firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com', company: undefined,
+    });
     await vi.waitFor(() => expect(statusText()).toContain('Contact envoyé'));
+  });
+
+  it('bloque l’envoi quand le prénom manque', async () => {
+    await setup();
+
+    fillValid({ firstName: '' });
+    await submit();
+
+    expect(service.capture).not.toHaveBeenCalled();
+    expect(el.textContent).toContain('Le prénom est obligatoire');
+    expect(el.querySelector('#firstName')?.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('bloque l’envoi quand le nom manque', async () => {
+    await setup();
+
+    fillValid({ lastName: '' });
+    await submit();
+
+    expect(service.capture).not.toHaveBeenCalled();
+    expect(el.textContent).toContain('Le nom est obligatoire');
   });
 
   it('bloque un email invalide et explique pourquoi', async () => {
     await setup();
 
-    type('fullName', 'Ada Lovelace');
-    type('email', 'pas-un-email');
+    fillValid({ email: 'pas-un-email' });
     await submit();
 
     expect(service.capture).not.toHaveBeenCalled();
@@ -70,11 +98,20 @@ describe('CaptureForm', () => {
     expect(el.querySelector('#email')?.getAttribute('aria-invalid')).toBe('true');
   });
 
+  it('bloque un email sans extension de domaine (refusé par Salesforce)', async () => {
+    await setup();
+
+    fillValid({ email: 'sample@gmail' });
+    await submit();
+
+    expect(service.capture).not.toHaveBeenCalled();
+    expect(el.textContent).toContain("Format d'email invalide");
+  });
+
   it('rassure l’utilisateur quand le contact est gardé sur l’appareil', async () => {
     await setup({ kind: 'queued' });
 
-    type('fullName', 'Ada Lovelace');
-    type('email', 'ada@example.com');
+    fillValid();
     await submit();
 
     await vi.waitFor(() => expect(statusText()).toContain("enregistré sur l'appareil"));
@@ -83,23 +120,10 @@ describe('CaptureForm', () => {
   it('garde la saisie quand le serveur refuse le contact', async () => {
     await setup({ kind: 'rejected', reason: 'email invalide' });
 
-    type('fullName', 'Ada Lovelace');
-    type('email', 'ada@example.com');
+    fillValid();
     await submit();
 
     await vi.waitFor(() => expect(statusText()).toContain('refusé'));
-    expect(el.querySelector<HTMLInputElement>('#email')!.value).toBe('ada@example.com');
+    expect(el.querySelector<HTMLInputElement>('#lastName')!.value).toBe('Lovelace');
   });
-
-  it('bloque un email sans extension de domaine (refusé par Salesforce)', async () => {
-  await setup();
-
-  type('fullName', 'Ada Lovelace');
-  type('email', 'sample@gmail');
-  await submit();
-
-  expect(service.capture).not.toHaveBeenCalled();
-  expect(el.textContent).toContain("Format d'email invalide");
-    });
-
 });

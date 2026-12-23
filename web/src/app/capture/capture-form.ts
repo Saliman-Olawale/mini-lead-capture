@@ -10,7 +10,7 @@ type FormStatus =
   | { readonly kind: 'error'; readonly reason: string }
   | CaptureOutcome;
 
-type ControlName = 'fullName' | 'email' | 'company';
+type ControlName = 'firstName' | 'lastName' | 'email' | 'company';
 
 const MAX_LENGTH = 255; // aligné sur VARCHAR(255) côté Postgres
 
@@ -28,7 +28,8 @@ export class CaptureForm {
   protected readonly capture = inject(CaptureService);
 
   protected readonly form = this.fb.group({
-    fullName: ['', [Validators.required, Validators.maxLength(MAX_LENGTH)]],
+    firstName: ['', [Validators.required, Validators.maxLength(MAX_LENGTH)]],
+    lastName: ['', [Validators.required, Validators.maxLength(MAX_LENGTH)]],
     email: ['', [Validators.required, strictEmail, Validators.maxLength(MAX_LENGTH)]],
     company: ['', [Validators.maxLength(MAX_LENGTH)]],
   });
@@ -42,11 +43,16 @@ export class CaptureForm {
       return;
     }
 
-    const { fullName, email, company } = this.form.getRawValue();
+    const { firstName, lastName, email, company } = this.form.getRawValue();
     this.status.set({ kind: 'submitting' });
 
     try {
-      const outcome = await this.capture.capture(fullName.trim(), email.trim(), company.trim() || undefined);
+      const outcome = await this.capture.capture({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: email.trim(),
+        company: company.trim() || undefined,
+      });
       this.status.set(outcome);
       if (outcome.kind !== 'rejected') this.form.reset(); // en cas de refus, on garde la saisie à corriger
     } catch {
