@@ -14,13 +14,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
- * Adaptateur de sortie vers Salesforce : appelle l'endpoint Apex REST
- * exposé par la classe ContactLeadService (voir salesforce/force-app).
+ * Adaptateur de sortie vers Salesforce : appelle l'endpoint Apex REST ContactLeadService.
  * Actif uniquement sur le profil "salesforce".
- *
- * Dans CaptureAnywhere, le jeton vient d'une External Client App en flux
- * Client Credentials ; ici, un jeton en variable d'environnement suffit
- * pour s'entraîner.
  */
 @Component
 @Profile("salesforce")
@@ -42,8 +37,7 @@ public class SalesforceCrmAdapter implements CrmPort {
         try {
             SalesforceLeadResponse response = restClient.post()
                     .uri("/services/apexrest/contact")
-                    .body(new SalesforceLeadRequest(
-                            contact.id().toString(), contact.fullName(), contact.email(), contact.company()))
+                    .body(SalesforceLeadRequest.from(contact))
                     .retrieve()
                     .body(SalesforceLeadResponse.class);
             return response != null ? response.leadId() : null;
@@ -59,7 +53,7 @@ public class SalesforceCrmAdapter implements CrmPort {
         }
     }
 
-     /** Seuls 400 et 422 signifient « ces données sont invalides ». Un 401 (jeton expiré) n'est PAS la faute du contact. */
+    /** Seuls 400 et 422 signifient « ces données sont invalides ». Un 401 (jeton expiré) n'est PAS la faute du contact. */
     private static boolean isDataRejection(HttpStatusCode status) {
         return status.value() == 400 || status.value() == 422;
     }
@@ -76,8 +70,13 @@ public class SalesforceCrmAdapter implements CrmPort {
         }
         return "Contact refusé par Salesforce";
     }
-    
 
-    record SalesforceLeadRequest(String externalId, String fullName, String email, String company) {}
+    /** Contrat de l'endpoint Apex (classe LeadRequest côté Salesforce). */
+    record SalesforceLeadRequest(String externalId, String firstName, String lastName, String email, String company) {
+        static SalesforceLeadRequest from(Contact c) {
+            return new SalesforceLeadRequest(c.id().toString(), c.firstName(), c.lastName(), c.email(), c.company());
+        }
+    }
+
     record SalesforceLeadResponse(String leadId, String status) {}
 }

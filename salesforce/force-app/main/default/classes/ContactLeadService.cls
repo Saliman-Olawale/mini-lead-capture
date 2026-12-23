@@ -18,6 +18,9 @@ global with sharing class ContactLeadService {
         LeadRequest body = (LeadRequest) JSON.deserialize(
                 RestContext.request.requestBody.toString(), LeadRequest.class);
 
+        if (String.isBlank(body.firstName) || String.isBlank(body.lastName)) {
+            return badRequest('prénom et nom sont obligatoires');
+        }
         if (String.isBlank(body.email) || !EMAIL.matcher(body.email).matches()) {
             return badRequest('email invalide');
         }
@@ -32,11 +35,10 @@ global with sharing class ContactLeadService {
             return new LeadResponse(existing[0].Id, 'already_exists');
         }
 
-        List<String> parts = body.fullName.split(' ', 2);
         Lead newLead = new Lead(
                 External_Id__c = body.externalId,
-                FirstName = parts.size() > 1 ? parts[0] : null,
-                LastName = parts.size() > 1 ? parts[1] : body.fullName,
+                FirstName = body.firstName.trim(),
+                LastName = body.lastName.trim(),
                 Email = body.email,
                 Company = String.isBlank(body.company) ? '[Not provided]' : body.company
         );
@@ -59,7 +61,8 @@ global with sharing class ContactLeadService {
 
     global class LeadRequest {
         public String externalId;
-        public String fullName;
+        public String firstName;
+        public String lastName;
         public String email;
         public String company;
     }

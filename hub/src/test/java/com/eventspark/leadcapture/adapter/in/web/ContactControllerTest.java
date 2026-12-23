@@ -1,33 +1,33 @@
 package com.eventspark.leadcapture.adapter.in.web;
 
-import com.eventspark.leadcapture.port.in.FindContactUseCase;
-import com.eventspark.leadcapture.port.out.CrmRejectedException;
-
-import java.util.Optional;
-import java.util.UUID;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-
 import com.eventspark.leadcapture.domain.Contact;
 import com.eventspark.leadcapture.port.in.CaptureContactUseCase;
+import com.eventspark.leadcapture.port.in.CaptureContactUseCase.CaptureCommand;
+import com.eventspark.leadcapture.port.in.FindContactUseCase;
+import com.eventspark.leadcapture.port.out.CrmRejectedException;
+import com.eventspark.leadcapture.port.out.CrmUnavailableException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.Optional;
+import java.util.UUID;
+
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/**
- * Test de la couche web seule (Spring Boot 4 : @WebMvcTest a changé de
- * package, et @MockBean est remplacé par @MockitoBean).
- * La logique métier est couverte par ContactServiceTest.
- */
+/** Test de la couche web seule. La logique métier est couverte par ContactServiceTest. */
 @WebMvcTest(ContactController.class)
 class ContactControllerTest {
+
+    private static final String ADA_JSON = """
+            {"firstName":"Ada","lastName":"Lovelace","email":"ada@example.com","company":"Analytical Engines"}
+            """;
 
     @Autowired
     private MockMvc mockMvc;
@@ -39,41 +39,59 @@ class ContactControllerTest {
     private FindContactUseCase findContact;
 
     @Test
-    void post_contacts_retourne_201_avec_le_contact_cree() throws Exception {
-        Contact fake = Contact.capture("Ada Lovelace", "ada@example.com", "Analytical Engines");
+    void post_contacts_transmet_prenom_et_nom_et_retourne_201() throws Exception {
+        Contact fake = Contact.capture("Ada", "Lovelace", "ada@example.com", "Analytical Engines");
         when(captureContact.capture(any())).thenReturn(fake);
 
-        mockMvc.perform(post("/api/contacts")
-                        .contentType("application/json")
-                        .content("""
-                            {"fullName":"Ada Lovelace","email":"ada@example.com","company":"Analytical Engines"}
-                            """))
+        mockMvc.perform(post("/api/contacts").contentType("application/json").content(ADA_JSON))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.firstName").value("Ada"))
+                .andExpect(jsonPath("$.lastName").value("Lovelace"))
                 .andExpect(jsonPath("$.email").value("ada@example.com"));
+
+        verify(captureContact).capture(
+                new CaptureCommand("Ada", "Lovelace", "ada@example.com", "Analytical Engines"));
     }
 
     @Test
-    void post_contacts_sans_email_retourne_400() throws Exception {
-        when(captureContact.capture(any())).thenThrow(new IllegalArgumentException("email est obligatoire"));
+    void post_contacts_invalide_retourne_400_avec_le_message_du_domaine() throws Exception {
+        when(captureContact.capture(any())).thenThrow(new IllegalArgumentException("lastName est obligatoire"));
 
-        mockMvc.perform(post("/api/contacts")
-                        .contentType("application/json")
+        mockMvc.perform(post("/api/contacts").contentType("application/json")
                         .content("""
-                            {"fullName":"Sans Email","company":"Acme"}
+                            {"firstName":"Ada","email":"ada@example.com"}
                             """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("email est obligatoire"));
+                .andExpect(jsonPath("$.detail").value("lastName est obligatoire"));
+    }
+
+    @Test
+    void un_refus_du_crm_devient_un_422() throws Exception {
+        when(captureContact.capture(any())).thenThrow(new CrmRejectedException("email invalide"));
+
+        mockMvc.perform(post("/api/contacts").contentType("application/json").content(ADA_JSON))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("email invalide"));
+    }
+
+    @Test
+    void un_crm_indisponible_devient_un_503() throws Exception {
+        when(captureContact.capture(any()))
+                .thenThrow(new CrmUnavailableException("Salesforce indisponible", new RuntimeException()));
+
+        mockMvc.perform(post("/api/contacts").contentType("application/json").content(ADA_JSON))
+                .andExpect(status().isServiceUnavailable());
     }
 
     @Test
     void get_contact_existant_retourne_200() throws Exception {
-        Contact contact = Contact.capture("Ada Lovelace", "ada@example.com", "Analytical Engines");
+        Contact contact = Contact.capture("Ada", "Lovelace", "ada@example.com", "Analytical Engines");
         when(findContact.findById(contact.id())).thenReturn(Optional.of(contact));
 
         mockMvc.perform(get("/api/contacts/{id}", contact.id().value()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(contact.id().toString()))
-                .andExpect(jsonPath("$.email").value("ada@example.com"));
+                .andExpect(jsonPath("$.lastName").value("Lovelace"));
     }
 
     @Test
@@ -91,17 +109,4 @@ class ContactControllerTest {
 
         verifyNoInteractions(findContact);
     }
-
-    @Test
-void un_refus_du_crm_devient_un_422() throws Exception {
-    when(captureContact.capture(any())).thenThrow(new CrmRejectedException("email invalide"));
-
-    mockMvc.perform(post("/api/contacts")
-                    .contentType("application/json")
-                    .content("""
-                        {"fullName":"Ada Lovelace","email":"ada@example.com"}
-                        """))
-            .andExpect(status().isUnprocessableContent())
-            .andExpect(jsonPath("$.detail").value("email invalide"));
-}
 }

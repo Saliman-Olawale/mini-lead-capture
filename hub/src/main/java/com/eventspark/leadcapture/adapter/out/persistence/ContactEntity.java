@@ -14,7 +14,10 @@ public class ContactEntity {
     private UUID id;
 
     @Column(nullable = false)
-    private String fullName;
+    private String firstName;
+
+    @Column(nullable = false)
+    private String lastName;
 
     @Column(nullable = false)
     private String email;
@@ -27,16 +30,18 @@ public class ContactEntity {
 
     protected ContactEntity() { } // JPA
 
-    public ContactEntity(UUID id, String fullName, String email, String company, Instant capturedAt) {
+    public ContactEntity(UUID id, String firstName, String lastName,String email, String company, Instant capturedAt) {
         this.id = id;
-        this.fullName = fullName;
+        this.firstName = firstName;
+        this.lastName = lastName;
         this.email = email;
         this.company = company;
         this.capturedAt = capturedAt;
     }
 
     public UUID getId() { return id; }
-    public String getFullName() { return fullName; }
+    public String getFirstName() { return firstName; }
+    public String getLastName() { return lastName; }
     public String getEmail() { return email; }
     public String getCompany() { return company; }
     public Instant getCapturedAt() { return capturedAt; }

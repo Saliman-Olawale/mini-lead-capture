@@ -1,9 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CaptureService, RETRY_DELAYS_MS } from './capture.service';
-import { ContactDraft } from './contact';
+import { ContactDraft, ContactInput } from './contact';
 import { ContactApiPort, RejectedSendError, TransientSendError } from './contact-api';
 import { OfflineQueuePort } from './offline-queue';
+
+const ADA: ContactInput = { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com' };
+const GRACE: ContactInput = { firstName: 'Grace', lastName: 'Hopper', email: 'grace@example.com' };
 
 /** Faux adaptateur de file, en mémoire (équivalent d'InMemoryContactRepository côté Java). */
 class InMemoryQueue extends OfflineQueuePort {
@@ -51,10 +54,11 @@ describe('CaptureService', () => {
   it('envoie le contact et ne laisse rien en file', async () => {
     const service = createService();
 
-    const outcome = await service.capture('Ada Lovelace', 'ada@example.com');
+    const outcome = await service.capture(ADA);
 
     expect(outcome).toEqual({ kind: 'sent' });
     expect(api.sent).toHaveLength(1);
+    expect(api.sent[0]).toMatchObject({ firstName: 'Ada', lastName: 'Lovelace' });
     expect(service.pending()).toBe(0);
   });
 
@@ -62,7 +66,7 @@ describe('CaptureService', () => {
     api.next = 'transient';
     const service = createService();
 
-    const outcome = await service.capture('Ada Lovelace', 'ada@example.com');
+    const outcome = await service.capture(ADA);
 
     expect(outcome).toEqual({ kind: 'queued' });
     expect(service.pending()).toBe(1);
@@ -72,7 +76,7 @@ describe('CaptureService', () => {
     api.next = 'rejected';
     const service = createService();
 
-    const outcome = await service.capture('Ada Lovelace', 'pas-un-email');
+    const outcome = await service.capture({ ...ADA, email: 'pas-un-email' });
 
     expect(outcome).toEqual({ kind: 'rejected', reason: 'email invalide' });
     expect(service.pending()).toBe(0);
@@ -82,14 +86,14 @@ describe('CaptureService', () => {
   it('renvoie les contacts en attente, dans l’ordre, au retour du réseau', async () => {
     api.next = 'transient';
     const service = createService();
-    await service.capture('Ada Lovelace', 'ada@example.com');
-    await service.capture('Grace Hopper', 'grace@example.com');
+    await service.capture(ADA);
+    await service.capture(GRACE);
 
     api.next = 'ok';
     window.dispatchEvent(new Event('online'));
     await service.drain();
 
-    expect(api.sent.map((d) => d.fullName)).toEqual(['Ada Lovelace', 'Grace Hopper']);
+    expect(api.sent.map((d) => d.lastName)).toEqual(['Lovelace', 'Hopper']);
     expect(service.pending()).toBe(0);
   });
 
@@ -97,7 +101,7 @@ describe('CaptureService', () => {
     vi.useFakeTimers();
     api.next = 'transient';
     const service = createService();
-    await service.capture('Ada Lovelace', 'ada@example.com');
+    await service.capture(ADA);
 
     api.next = 'ok';
     await vi.advanceTimersByTimeAsync(RETRY_DELAYS_MS[0]);

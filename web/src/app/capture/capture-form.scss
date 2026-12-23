@@ -54,3 +54,14 @@ button[type='submit'] {
 .error { margin: 0; font-size: 0.875rem; color: #b3261e; }
 .optional { font-weight: normal; color: #5f6368; }
 .status, .queue { min-height: 1.5rem; }
+
+// Mobile d'abord : prénom et nom empilés, puis côte à côte au-delà de 30rem (≈ 480 px).
+.name-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  column-gap: 1rem;
+
+  @media (min-width: 30rem) {
+    grid-template-columns: 1fr 1fr;
+  }
+}

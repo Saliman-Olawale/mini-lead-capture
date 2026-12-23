@@ -13,9 +13,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Intégration de composants (ISTQB) : adaptateur JPA + vrai PostgreSQL en
- * conteneur + migrations Flyway. Docker doit tourner sur la machine (ou le
- * runner CI). La version de l'image doit suivre celle de votre projet Neon.
+ * Intégration de composants (ISTQB) : adaptateur JPA + vrai PostgreSQL en conteneur
+ * + migrations Flyway V1 puis V2. Docker doit tourner sur la machine (ou le runner CI).
  */
 @SpringBootTest
 @Testcontainers
@@ -30,11 +29,13 @@ class JpaContactRepositoryAdapterIntegrationTest {
 
     @Test
     void un_contact_sauvegarde_est_relu_a_l_identique() {
-        Contact contact = Contact.capture("Ada Lovelace", "ada@example.com", null);
+        Contact contact = Contact.capture("Ada", "Lovelace", "ada@example.com", null);
 
         repository.save(contact);
 
         Contact relu = repository.findById(contact.id()).orElseThrow();
+        assertEquals("Ada", relu.firstName());
+        assertEquals("Lovelace", relu.lastName());
         assertEquals("ada@example.com", relu.email());
         assertEquals("[Not provided]", relu.company());
     }

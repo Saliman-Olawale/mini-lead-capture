@@ -3,6 +3,7 @@ package com.eventspark.leadcapture.adapter.in.web;
 import com.eventspark.leadcapture.domain.Contact;
 import com.eventspark.leadcapture.domain.ContactId;
 import com.eventspark.leadcapture.port.in.CaptureContactUseCase;
+import com.eventspark.leadcapture.port.in.CaptureContactUseCase.CaptureCommand;
 import com.eventspark.leadcapture.port.in.FindContactUseCase;
 import com.eventspark.leadcapture.port.out.CrmRejectedException;
 import com.eventspark.leadcapture.port.out.CrmUnavailableException;
@@ -35,8 +36,7 @@ public class ContactController {
 
     @PostMapping
     public ResponseEntity<ContactResponse> create(@RequestBody ContactRequest request) {
-        Contact contact = captureContact.capture(
-                new CaptureContactUseCase.CaptureCommand(request.fullName(), request.email(), request.company()));
+        Contact contact = captureContact.capture(request.toCommand());
         return ResponseEntity.status(HttpStatus.CREATED).body(ContactResponse.from(contact));
     }
 
@@ -66,11 +66,15 @@ public class ContactController {
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "CRM momentanément indisponible");
     }
 
-    public record ContactRequest(String fullName, String email, String company) {}
+    public record ContactRequest(String firstName, String lastName, String email, String company) {
+        CaptureCommand toCommand() {
+            return new CaptureCommand(firstName, lastName, email, company);
+        }
+    }
 
-    public record ContactResponse(String id, String fullName, String email, String company) {
+    public record ContactResponse(String id, String firstName, String lastName, String email, String company) {
         static ContactResponse from(Contact c) {
-            return new ContactResponse(c.id().toString(), c.fullName(), c.email(), c.company());
+            return new ContactResponse(c.id().toString(), c.firstName(), c.lastName(), c.email(), c.company());
         }
     }
 }
