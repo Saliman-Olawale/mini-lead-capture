@@ -16,6 +16,12 @@ export interface ContactDraft extends ContactInput{
   /** Moment de la saisie, au format ISO 8601. */
   readonly capturedAt: string;
 }
+export interface RejectedCapture {
+  readonly draft: ContactDraft;
+  readonly reason: string;
+  /** Moment du refus, au format ISO 8601 : sert à trier la liste. */
+  readonly rejectedAt: string;
+}
 
 /**
  * Fabrique un nouveau brouillon à partir de ce que l'utilisateur a saisi.

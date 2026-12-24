@@ -1,10 +1,17 @@
 <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-  <h1>Nouveau contact</h1>
+  <h1>{{ correcting() ? 'Corriger un contact' : 'Nouveau contact' }}</h1>
+
+  @if (correcting()) {
+    <p class="correcting">
+      Vous corrigez un contact refusé : le renvoi remplacera le refus.
+      <button type="button" class="link" (click)="cancelCorrection()">Annuler la correction</button>
+    </p>
+  }
 
   <div class="name-row">
     <div class="field">
       <label for="firstName">Prénom</label>
-      <input id="firstName" formControlName="firstName" autocomplete="given-name" autocapitalize="words"
+      <input #firstField id="firstName" formControlName="firstName" autocomplete="given-name" autocapitalize="words"
              [attr.aria-invalid]="isInvalid('firstName')" aria-describedby="firstName-error" />
       @if (hasError('firstName', 'required')) {
         <p id="firstName-error" class="error">Le prénom est obligatoire.</p>
@@ -39,7 +46,7 @@
 
   @let s = status();
   <button type="submit" [disabled]="s.kind === 'submitting'">
-    {{ s.kind === 'submitting' ? 'Enregistrement…' : 'Enregistrer' }}
+    @if (s.kind === 'submitting') { Enregistrement… } @else if (correcting()) { Renvoyer } @else { Enregistrer }
   </button>
 
   <!-- Toujours présente dans la page : les lecteurs d'écran annoncent ce qui y change. -->
@@ -66,14 +73,18 @@
 
 @if (capture.hasRejected()) {
   <section aria-labelledby="rejected-title">
-    <h2 id="rejected-title">Contacts refusés</h2>
-    <ul>
+    <h2 id="rejected-title">Contacts refusés ({{ capture.rejected().length }})</h2>
+    <ul class="rejected">
       @for (r of capture.rejected(); track r.draft.clientCaptureId) {
-        <li>
-          {{ r.draft.firstName }} {{ r.draft.lastName }} ({{ r.draft.email }}) : {{ r.reason }}
-          <button type="button" class="link" (click)="capture.dismissRejected(r.draft.clientCaptureId)">
-            Ignorer
-          </button>
+        <li [class.active]="r.draft.clientCaptureId === correcting()">
+          <span>
+            <strong>{{ r.draft.firstName }} {{ r.draft.lastName }}</strong> ({{ r.draft.email }})<br />
+            <span class="reason">{{ r.reason }}</span>
+          </span>
+          <span class="actions">
+            <button type="button" class="link" (click)="edit(r)">Corriger</button>
+            <button type="button" class="link" (click)="dismiss(r.draft.clientCaptureId)">Supprimer</button>
+          </span>
         </li>
       }
     </ul>

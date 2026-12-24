@@ -1,5 +1,5 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { ContactDraft, ContactInput, newDraft } from './contact';
+import { ContactDraft, ContactInput, RejectedCapture, newDraft } from './contact';
 import { ContactApiPort, RejectedSendError } from './contact-api';
 import { OfflineQueuePort } from './offline-queue';
 
@@ -7,13 +7,7 @@ import { OfflineQueuePort } from './offline-queue';
 export type CaptureOutcome =
   | { readonly kind: 'sent' }
   | { readonly kind: 'queued' }
-  | { readonly kind: 'rejected'; readonly reason: string };
-
-/** Contact refusé définitivement par le hub, à corriger par l'utilisateur. */
-export interface RejectedCapture {
-  readonly draft: ContactDraft;
-  readonly reason: string;
-}
+  | { readonly kind: 'rejected'; readonly reason: string; readonly clientCaptureId: string };
 
 /** Délais entre deux tentatives après un échec passager (ADR-005 de CaptureAnywhere). */
 export const RETRY_DELAYS_MS: readonly number[] = [10_000, 15_000, 30_000, 60_000];
@@ -21,7 +15,8 @@ export const RETRY_DELAYS_MS: readonly number[] = [10_000, 15_000, 30_000, 60_00
 /**
  * Use case « capturer un contact », offline-first :
  * 1. toute capture est d'abord écrite dans la file locale (aucune perte possible) ;
- * 2. la file est ensuite vidée vers le hub, un contact à la fois, dans l'ordre de saisie.
+ * 2. la file est ensuite vidée vers le hub, un contact à la fois, dans l'ordre de saisie ;
+ * 3. un refus définitif est conservé sur l'appareil jusqu'à correction ou suppression.
  */
 @Injectable({ providedIn: 'root' })
 export class CaptureService {
@@ -61,27 +56,31 @@ export class CaptureService {
       this.clearRetry();
     });
 
-    // Au démarrage : afficher l'attente et renvoyer ce qui serait resté en file.
+    // Au démarrage : afficher l'attente et les refus conservés, puis renvoyer ce qui est resté en file.
     void this.refreshPending();
+    this.refreshRejected().catch((error: unknown) => console.error('Lecture des refus impossible', error));
     this.kick();
   }
 
-    /** Capture un contact. Ne perd jamais la saisie : elle est en file avant toute tentative d'envoi. */
-
-  async capture(input: ContactInput): Promise<CaptureOutcome> {
-      const draft = newDraft(input);
-      const id = draft.clientCaptureId;
-      this.awaiting.add(id);
-      try {
-        await this.queue.enqueue(draft);
-        await this.refreshPending();
-        await this.drain();
-        return this.settled.get(id) ?? { kind: 'queued' };
-      } finally {
-        this.awaiting.delete(id);
-        this.settled.delete(id);
-      }
+  /**
+   * Capture un contact. Ne perd jamais la saisie : elle est en file avant toute tentative d'envoi.
+   * @param replacing identifiant d'un refus que cette saisie corrige : il disparaît au même moment.
+   */
+  async capture(input: ContactInput, replacing?: string): Promise<CaptureOutcome> {
+    const draft = newDraft(input);
+    const id = draft.clientCaptureId;
+    this.awaiting.add(id);
+    try {
+      await this.queue.enqueue(draft, replacing);
+      if (replacing !== undefined) await this.refreshRejected();
+      await this.refreshPending();
+      await this.drain();
+      return this.settled.get(id) ?? { kind: 'queued' };
+    } finally {
+      this.awaiting.delete(id);
+      this.settled.delete(id);
     }
+  }
 
   /** Vide la file vers le hub. Un seul vidage à la fois : les appels concurrents partagent le même. */
   drain(): Promise<void> {
@@ -90,9 +89,10 @@ export class CaptureService {
     }));
   }
 
-  /** L'utilisateur a pris connaissance d'un refus : on le retire de la liste affichée. */
-  dismissRejected(clientCaptureId: string): void {
-    this._rejected.update((list) => list.filter((r) => r.draft.clientCaptureId !== clientCaptureId));
+  /** L'utilisateur supprime un refus : définitif, et seulement à sa demande. */
+  async dismissRejected(clientCaptureId: string): Promise<void> {
+    await this.queue.removeRejected(clientCaptureId);
+    await this.refreshRejected();
   }
 
   private async runDrain(): Promise<void> {
@@ -128,10 +128,10 @@ export class CaptureService {
       return true;
     } catch (error: unknown) {
       if (error instanceof RejectedSendError) {
-        // Réessayer ne changerait rien : on sort le contact de la file et on le signale.
-        await this.queue.remove(id);
-        this._rejected.update((list) => [...list, { draft, reason: error.message }]);
-        this.settle(id, { kind: 'rejected', reason: error.message });
+        // Réessayer ne changerait rien : on déplace le contact parmi les refus (une seule transaction).
+        await this.queue.moveToRejected({ draft, reason: error.message, rejectedAt: new Date().toISOString() });
+        await this.refreshRejected();
+        this.settle(id, { kind: 'rejected', reason: error.message, clientCaptureId: id });
         return true;
       }
       return false; // passager : le contact reste en file
@@ -146,6 +146,11 @@ export class CaptureService {
 
   private async refreshPending(): Promise<void> {
     this._pending.set(await this.queue.count());
+  }
+
+  /** La base est la source de vérité ; le signal n'en est que le reflet affiché. */
+  private async refreshRejected(): Promise<void> {
+    this._rejected.set(await this.queue.getRejected());
   }
 
   private kick(): void {
