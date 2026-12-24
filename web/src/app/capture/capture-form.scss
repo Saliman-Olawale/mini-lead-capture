@@ -65,3 +65,29 @@ button[type='submit'] {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.correcting {
+  padding: 0.75rem;
+  border-left: 4px solid #1a73e8;
+  background: #e8f0fe;
+}
+
+.rejected {
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid #dadce0;
+
+    &.active { background: #e8f0fe; }
+  }
+
+  .reason { font-size: 0.875rem; color: #b3261e; }
+  .actions { display: flex; gap: 0.5rem; }
+}

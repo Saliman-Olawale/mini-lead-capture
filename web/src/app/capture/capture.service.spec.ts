@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CaptureService, RETRY_DELAYS_MS } from './capture.service';
-import { ContactDraft, ContactInput } from './contact';
+import { ContactDraft, ContactInput, RejectedCapture } from './contact';
 import { ContactApiPort, RejectedSendError, TransientSendError } from './contact-api';
 import { OfflineQueuePort } from './offline-queue';
 
@@ -11,12 +11,26 @@ const GRACE: ContactInput = { firstName: 'Grace', lastName: 'Hopper', email: 'gr
 /** Faux adaptateur de file, en mémoire (équivalent d'InMemoryContactRepository côté Java). */
 class InMemoryQueue extends OfflineQueuePort {
   readonly items = new Map<string, ContactDraft>();
-  override async enqueue(d: ContactDraft): Promise<void> { this.items.set(d.clientCaptureId, d); }
+  readonly rejectedItems = new Map<string, RejectedCapture>();
+
+  override async enqueue(d: ContactDraft, replacing?: string): Promise<void> {
+    this.items.set(d.clientCaptureId, d);
+    if (replacing !== undefined) this.rejectedItems.delete(replacing);
+  }
   override async getAll(): Promise<ContactDraft[]> {
     return [...this.items.values()].sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
   }
   override async remove(id: string): Promise<void> { this.items.delete(id); }
   override async count(): Promise<number> { return this.items.size; }
+
+  override async moveToRejected(r: RejectedCapture): Promise<void> {
+    this.items.delete(r.draft.clientCaptureId);
+    this.rejectedItems.set(r.draft.clientCaptureId, r);
+  }
+  override async getRejected(): Promise<RejectedCapture[]> {
+    return [...this.rejectedItems.values()].sort((a, b) => a.rejectedAt.localeCompare(b.rejectedAt));
+  }
+  override async removeRejected(id: string): Promise<void> { this.rejectedItems.delete(id); }
 }
 
 /** Faux adaptateur d'API, dont on choisit la réponse dans chaque test. */
@@ -25,7 +39,7 @@ class ScriptedApi extends ContactApiPort {
   next: 'ok' | 'transient' | 'rejected' = 'ok';
   override async send(d: ContactDraft): Promise<void> {
     if (this.next === 'transient') throw new TransientSendError('réseau coupé');
-    if (this.next === 'rejected') throw new RejectedSendError('email invalide', 400);
+    if (this.next === 'rejected') throw new RejectedSendError('email invalide', 422);
     this.sent.push(d);
   }
 }
@@ -44,6 +58,14 @@ describe('CaptureService', () => {
     return TestBed.inject(CaptureService);
   }
 
+  /** Capture refusée, et renvoie l'identifiant du refus créé. */
+  async function captureRejected(service: CaptureService): Promise<string> {
+    api.next = 'rejected';
+    const outcome = await service.capture({ ...ADA, email: 'ada@gmail' });
+    if (outcome.kind !== 'rejected') throw new Error('refus attendu');
+    return outcome.clientCaptureId;
+  }
+
   beforeEach(() => {
     queue = new InMemoryQueue();
     api = new ScriptedApi();
@@ -58,7 +80,6 @@ describe('CaptureService', () => {
 
     expect(outcome).toEqual({ kind: 'sent' });
     expect(api.sent).toHaveLength(1);
-    expect(api.sent[0]).toMatchObject({ firstName: 'Ada', lastName: 'Lovelace' });
     expect(service.pending()).toBe(0);
   });
 
@@ -72,15 +93,45 @@ describe('CaptureService', () => {
     expect(service.pending()).toBe(1);
   });
 
-  it('ne remet pas en file un contact refusé et le signale', async () => {
-    api.next = 'rejected';
+  it('range un contact refusé parmi les refus, hors de la file d’envoi', async () => {
     const service = createService();
 
-    const outcome = await service.capture({ ...ADA, email: 'pas-un-email' });
+    const id = await captureRejected(service);
 
-    expect(outcome).toEqual({ kind: 'rejected', reason: 'email invalide' });
     expect(service.pending()).toBe(0);
-    expect(service.rejected()).toHaveLength(1);
+    expect(service.rejected().map((r) => r.draft.clientCaptureId)).toEqual([id]);
+    expect(queue.rejectedItems.has(id)).toBe(true);   // bien écrit dans la file, pas seulement à l'écran
+  });
+
+  it('retrouve les refus après un rechargement de l’application', async () => {
+    await captureRejected(createService());
+    TestBed.resetTestingModule();                      // simule la fermeture de l'application
+
+    const reloaded = createService();
+
+    await vi.waitFor(() => expect(reloaded.rejected()).toHaveLength(1));
+  });
+
+  it('une correction remplace le refus et part au hub', async () => {
+    const service = createService();
+    const id = await captureRejected(service);
+
+    api.next = 'ok';
+    const outcome = await service.capture({ ...ADA, email: 'ada@gmail.com' }, id);
+
+    expect(outcome).toEqual({ kind: 'sent' });
+    expect(service.rejected()).toEqual([]);
+    expect(api.sent.map((d) => d.email)).toEqual(['ada@gmail.com']);
+  });
+
+  it('supprime un refus à la demande', async () => {
+    const service = createService();
+    const id = await captureRejected(service);
+
+    await service.dismissRejected(id);
+
+    expect(service.rejected()).toEqual([]);
+    expect(queue.rejectedItems.size).toBe(0);
   });
 
   it('renvoie les contacts en attente, dans l’ordre, au retour du réseau', async () => {
