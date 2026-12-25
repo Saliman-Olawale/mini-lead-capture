@@ -11,9 +11,17 @@ export abstract class ContactApiPort {
   abstract send(draft: ContactDraft): Promise<void>;
 }
 
-/** Échec passager (réseau, délai, serveur indisponible) : on pourra réessayer. */
+/**
+ * Échec passager : on pourra réessayer.
+ * `origin` dit QUI a échoué : 'unreachable' = rien n'est arrivé au hub (réseau, passerelle, délai) ;
+ * 'server' = le hub a répondu en erreur pour CE contact (5xx, 429...).
+ */
 export class TransientSendError extends Error {
   override readonly name = 'TransientSendError';
+
+  constructor(message: string, readonly origin: 'unreachable' | 'server' = 'unreachable') {
+    super(message);
+  }
 }
 
 /** Le hub a refusé le contact (données invalides) : réessayer ne changera rien. */
@@ -27,6 +35,8 @@ export class RejectedSendError extends Error {
 
 /** Ce que le hub attend : uniquement ces trois champs (voir ContactRequest côté Java). */
 interface ContactRequest {
+    /** Clé d'idempotence : un renvoi du même brouillon ne crée ni doublon ni second Lead. */
+  clientCaptureId: string;
   firstName: string;
   lastName: string;
   email: string;
@@ -45,6 +55,7 @@ export class HttpContactApi extends ContactApiPort {
 
   override async send(draft: ContactDraft): Promise<void> {
     const body: ContactRequest = {
+      clientCaptureId: draft.clientCaptureId,
       firstName: draft.firstName,
       lastName: draft.lastName,
       email: draft.email,
@@ -61,14 +72,21 @@ export class HttpContactApi extends ContactApiPort {
 }
 
 /** Classe chaque échec : passager (on garde le contact en file) ou définitif (on prévient). */
+/** Classe chaque échec : passager (on garde le contact en file) ou définitif (on prévient). */
 function toSendError(error: unknown): Error {
   if (error instanceof TimeoutError) {
-    return new TransientSendError("Le hub n'a pas répondu à temps.");
+    // Aucune réponse : on ne sait pas si le hub a reçu la requête, donc ce n'est pas la faute du contact.
+    return new TransientSendError("Le hub n'a pas répondu à temps.", 'unreachable');
   }
   if (error instanceof HttpErrorResponse) {
-    const passager = error.status === 0 || error.status >= 500 || RETRYABLE_STATUSES.has(error.status);
-    if (passager) {
-      return new TransientSendError(`Hub indisponible (statut ${error.status}).`);
+    // Le hub répond toujours en JSON avec un champ "status" (ProblemDetail ou erreur Spring Boot).
+    // Un proxy ou une passerelle en panne (502, 504) non : dans ce cas, le hub n'a rien reçu.
+    const answeredByHub = typeof error.error?.status === 'number';
+    if (error.status === 0 || (error.status >= 500 && !answeredByHub)) {
+      return new TransientSendError('Hub injoignable pour le moment.', 'unreachable');
+    }
+    if (error.status >= 500 || RETRYABLE_STATUSES.has(error.status)) {
+      return new TransientSendError(error.error?.detail ?? `Hub indisponible (statut ${error.status}).`, 'server');
     }
     // 4xx : refus du hub. On reprend son message ProblemDetail ("detail") s'il existe.
     return new RejectedSendError(error.error?.detail ?? `Contact refusé (statut ${error.status}).`, error.status);

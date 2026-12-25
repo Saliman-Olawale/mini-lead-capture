@@ -6,6 +6,7 @@ import com.eventspark.leadcapture.port.in.CaptureContactUseCase;
 import com.eventspark.leadcapture.port.in.FindContactUseCase;
 import com.eventspark.leadcapture.port.out.ContactRepositoryPort;
 import com.eventspark.leadcapture.port.out.CrmPort;
+import com.eventspark.leadcapture.port.out.CrmRejectedException;
 
 import java.util.Optional;
 
@@ -27,14 +28,26 @@ public class ContactService implements CaptureContactUseCase, FindContactUseCase
         this.crm = crm;
     }
 
+       /**
+     * Idempotent : rejouer la même capture (même clientCaptureId) ne crée ni nouvelle ligne,
+     * ni second Lead. En cas de rejeu, ce sont les données déjà enregistrées qui comptent.
+     */
     @Override
     public Contact capture(CaptureCommand command) {
-        Contact contact = Contact.capture(command.firstName(), command.lastName(), command.email(), command.company());
-        Contact saved = repository.save(contact);
-        // Pattern outbox simplifié : dans la vraie archi, ce push serait asynchrone
-        // (Cloud Scheduler / outbox table). Ici, synchrone pour rester lisible.
-        crm.pushLead(saved);
-        return saved;
+        Contact contact = repository.findById(command.id())
+                .orElseGet(() -> repository.save(Contact.capture(
+                        command.id(), command.firstName(), command.lastName(), command.email(), command.company())));
+
+        if (contact.isSynced()) {
+            return contact;   // rejeu d'une capture déjà dans le CRM : on ne repousse pas
+        }
+        // Une CrmUnavailableException remonte telle quelle : le contact reste PENDING et le front réessaiera.
+        try {
+            return repository.save(contact.markSynced(crm.pushLead(contact)));
+        } catch (CrmRejectedException e) {
+            repository.save(contact.markRejected());   // le refus est tracé : plus de ligne « orpheline »
+            throw e;
+        }
     }
 
     @Override

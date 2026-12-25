@@ -4,6 +4,7 @@ import com.eventspark.leadcapture.domain.Contact;
 import com.eventspark.leadcapture.port.out.CrmPort;
 import com.eventspark.leadcapture.port.out.CrmRejectedException;
 import com.eventspark.leadcapture.port.out.CrmUnavailableException;
+import com.eventspark.leadcapture.port.out.CrmRejectedException.Reason;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -43,19 +44,19 @@ public class SalesforceCrmAdapter implements CrmPort {
             return response != null ? response.leadId() : null;
         } catch (HttpClientErrorException e) {
             // 4xx : refus des DONNÉES (400, 422) ou problème de configuration (401, 403, 404, 429...)
-            if (isDataRejection(e.getStatusCode())) {
-                throw new CrmRejectedException(rejectionMessage(e));
+                        int status = e.getStatusCode().value();
+            if (status == 409) {
+                throw new CrmRejectedException(Reason.DUPLICATE, rejectionMessage(e));
             }
+            if (status == 400 || status == 422) {
+                throw new CrmRejectedException(Reason.INVALID_DATA, rejectionMessage(e));
+            }
+
             throw new CrmUnavailableException("Salesforce refuse l'appel (statut " + e.getStatusCode().value() + ")", e);
         } catch (RestClientException e) {
             // 5xx, réseau coupé, délai dépassé
             throw new CrmUnavailableException("Salesforce indisponible", e);
         }
-    }
-
-    /** Seuls 400 et 422 signifient « ces données sont invalides ». Un 401 (jeton expiré) n'est PAS la faute du contact. */
-    private static boolean isDataRejection(HttpStatusCode status) {
-        return status.value() == 400 || status.value() == 422;
     }
 
     /** Reprend le message de l'Apex (champ "status") s'il est lisible, sinon un message générique. */

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
+import com.eventspark.leadcapture.domain.ContactId;   
 
 import java.net.http.HttpClient;
 
@@ -22,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class SalesforceCrmAdapterContractTest {
 
-    private static final Contact ADA = Contact.capture("Ada", "Lovelace", "ada@example.com", "Analytical Engines");
+    private static final Contact ADA = Contact.capture(ContactId.newId(),"Ada", "Lovelace", "ada@example.com", "Analytical Engines");
 
     private WireMockServer salesforce;
     private SalesforceCrmAdapter adapter;
@@ -72,6 +73,7 @@ class SalesforceCrmAdapterContractTest {
 
         CrmRejectedException e = assertThrows(CrmRejectedException.class, () -> adapter.pushLead(ADA));
         assertEquals("email invalide", e.getMessage());
+        assertEquals(CrmRejectedException.Reason.INVALID_DATA, e.reason());
     }
 
     @Test
@@ -86,5 +88,18 @@ class SalesforceCrmAdapterContractTest {
         salesforce.stubFor(post("/services/apexrest/contact").willReturn(aResponse().withStatus(500)));
 
         assertThrows(CrmUnavailableException.class, () -> adapter.pushLead(ADA));
+    }
+
+    @Test
+    void un_409_de_salesforce_est_un_refus_pour_doublon() {
+        salesforce.stubFor(post("/services/apexrest/contact")
+                .willReturn(aResponse().withStatus(409)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                            {"leadId":null,"status":"DUPLICATES_DETECTED"}
+                            """)));
+
+        CrmRejectedException e = assertThrows(CrmRejectedException.class, () -> adapter.pushLead(ADA));
+        assertEquals(CrmRejectedException.Reason.DUPLICATE, e.reason());
     }
 }
