@@ -3,6 +3,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { CaptureOutcome, CaptureService } from './capture.service';
 import { RejectedCapture } from './contact';
 import { strictEmail } from './email.validator';
+import { notBlank } from './not-blank.validator';
 
 /** Tout ce que le formulaire peut afficher : un seul état à la fois. */
 type FormStatus =
@@ -13,8 +14,8 @@ type FormStatus =
 
 type ControlName = 'firstName' | 'lastName' | 'email' | 'company';
 
-const MAX_LENGTH = 255; // aligné sur VARCHAR(255) côté Postgres
-
+/** Longueurs maximales des champs standard du Lead Salesforce : on bloque avant que le CRM ne refuse. */
+export const LIMITS = { firstName: 40, lastName: 80, email: 80, company: 255 } as const;
 /** Adaptateur d'entrée côté front : traduit la saisie utilisateur vers le use case. */
 @Component({
   selector: 'app-capture-form',
@@ -30,11 +31,13 @@ export class CaptureForm {
 
   private readonly firstField = viewChild.required<ElementRef<HTMLInputElement>>('firstField');
 
+    protected readonly limits = LIMITS;
+
   protected readonly form = this.fb.group({
-    firstName: ['', [Validators.required, Validators.maxLength(MAX_LENGTH)]],
-    lastName: ['', [Validators.required, Validators.maxLength(MAX_LENGTH)]],
-    email: ['', [Validators.required, strictEmail, Validators.maxLength(MAX_LENGTH)]],
-    company: ['', [Validators.maxLength(MAX_LENGTH)]],
+    firstName: ['', [Validators.required, notBlank, Validators.maxLength(LIMITS.firstName)]],
+    lastName: ['', [Validators.required, notBlank, Validators.maxLength(LIMITS.lastName)]],
+    email: ['', [Validators.required, strictEmail, Validators.maxLength(LIMITS.email)]],
+    company: ['', [Validators.maxLength(LIMITS.company)]],
   });
 
   protected readonly status = signal<FormStatus>({ kind: 'idle' });

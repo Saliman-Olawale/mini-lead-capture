@@ -6,6 +6,7 @@ spring:
     username: leadcapture
     password: leadcapture
   jpa:
+    open-in-view: false   # pas d'accès à la base pendant le rendu de la réponse
     hibernate:
       ddl-auto: validate   # le schéma vient de Flyway, jamais de Hibernate
     properties:

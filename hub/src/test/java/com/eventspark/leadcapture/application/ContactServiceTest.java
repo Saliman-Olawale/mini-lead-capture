@@ -162,4 +162,17 @@ class ContactServiceTest {
         assertThrows(IllegalArgumentException.class,
                 () -> new CaptureCommand(null, "Ada", "Lovelace", "ada@example.com", null));
     }
+
+    @Test
+    void un_prenom_de_40_caracteres_est_accepte() {
+        Contact result = service.capture(new CaptureCommand(ContactId.newId(), "A".repeat(40), "Lovelace", "ada@example.com", null));
+
+        assertEquals(40, result.firstName().length());
+    }
+
+    @Test
+    void un_prenom_de_41_caracteres_est_rejete() {
+        assertThrows(IllegalArgumentException.class,
+                () -> service.capture(new CaptureCommand(ContactId.newId(), "A".repeat(41), "Lovelace", "ada@example.com", null)));
+    }
 }

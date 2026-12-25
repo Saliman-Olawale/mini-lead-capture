@@ -11,7 +11,7 @@
   <div class="name-row">
     <div class="field">
       <label for="firstName">Prénom</label>
-      <input #firstField id="firstName" formControlName="firstName" autocomplete="given-name" autocapitalize="words"
+      <input #firstField id="firstName" formControlName="firstName" [attr.maxlength]="limits.firstName" autocomplete="given-name" autocapitalize="words"
              [attr.aria-invalid]="isInvalid('firstName')" aria-describedby="firstName-error" />
       @if (hasError('firstName', 'required')) {
         <p id="firstName-error" class="error">Le prénom est obligatoire.</p>
@@ -20,7 +20,7 @@
 
     <div class="field">
       <label for="lastName">Nom</label>
-      <input id="lastName" formControlName="lastName" autocomplete="family-name" autocapitalize="words"
+      <input id="lastName" formControlName="lastName" [attr.maxlength]="limits.lastName" autocomplete="family-name" autocapitalize="words"
              [attr.aria-invalid]="isInvalid('lastName')" aria-describedby="lastName-error" />
       @if (hasError('lastName', 'required')) {
         <p id="lastName-error" class="error">Le nom est obligatoire.</p>
@@ -30,7 +30,7 @@
 
   <div class="field">
     <label for="email">Email</label>
-    <input id="email" type="email" inputmode="email" formControlName="email" autocomplete="email"
+    <input id="email" type="email" inputmode="email" formControlName="email" [attr.maxlength]="limits.email" autocomplete="email"
            [attr.aria-invalid]="isInvalid('email')" aria-describedby="email-error" />
     @if (hasError('email', 'required')) {
       <p id="email-error" class="error">L'email est obligatoire.</p>
@@ -41,7 +41,7 @@
 
   <div class="field">
     <label for="company">Société <span class="optional">(facultatif)</span></label>
-    <input id="company" formControlName="company" autocomplete="organization" />
+    <input id="company" formControlName="company" [attr.maxlength]="limits.company" autocomplete="organization" />
   </div>
 
   @let s = status();

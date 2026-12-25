@@ -14,7 +14,11 @@ public final class Contact {
     private static final Pattern EMAIL = Pattern.compile(
             "^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,}$");
     private static final String NOT_PROVIDED = "[Not provided]";
-
+    /** Longueurs maximales communes à nos CRM (les plus strictes : champs standard du Lead Salesforce). */
+    static final int FIRST_NAME_MAX = 40;
+    static final int LAST_NAME_MAX = 80;
+    static final int EMAIL_MAX = 80;
+    static final int COMPANY_MAX = 255;
     private final ContactId id;
     private final String firstName;
     private final String lastName;
@@ -28,10 +32,10 @@ public final class Contact {
     public Contact(ContactId id, String firstName, String lastName, String email, String company,
                      Instant capturedAt, CrmStatus crmStatus, String crmReference) {
         this.id = Objects.requireNonNull(id, "id");
-        this.firstName = requireText(firstName, "firstName");
-        this.lastName = requireText(lastName, "lastName");
+        this.firstName = requireText(firstName, "firstName", FIRST_NAME_MAX);
+        this.lastName = requireText(lastName, "lastName", LAST_NAME_MAX);
         this.email = requireEmail(email);
-        this.company = (company == null || company.isBlank()) ? NOT_PROVIDED : company.strip();
+        this.company = (company == null || company.isBlank()) ? NOT_PROVIDED : maxLength(company.strip(), "company", COMPANY_MAX);
         this.capturedAt = Objects.requireNonNull(capturedAt, "capturedAt");
         this.crmStatus = Objects.requireNonNull(crmStatus, "crmStatus");
         this.crmReference = crmReference;
@@ -51,11 +55,18 @@ public final class Contact {
         return new Contact(id, firstName, lastName, email, company, capturedAt, CrmStatus.REJECTED, null);
     }
 
-    private static String requireText(String value, String field) {
+    private static String requireText(String value, String field, int max) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(field + " est obligatoire");
         }
-        return value.strip();
+        return maxLength(value.strip(), field, max);
+    }
+
+    private static String maxLength(String value, String field, int max) {
+        if (value.length() > max) {
+            throw new IllegalArgumentException(field + " ne doit pas dépasser " + max + " caractères");
+        }
+        return value;
     }
 
     private static String requireEmail(String value) {
@@ -64,6 +75,7 @@ public final class Contact {
             // Règle métier, miroir de D4 dans votre audit : pas de Lead sans email valide.
             throw new IllegalArgumentException("email est obligatoire et doit avoir un domaine valide (ex. nom@societe.com)");
         }
+        maxLength(email, "email", EMAIL_MAX);
         return email;
     }
 

@@ -1,0 +1,13 @@
+# Fins de ligne : LF dans le dépôt, quel que soit le système de chacun.
+* text=auto eol=lf
+
+# Scripts Windows : CRLF obligatoire pour qu'ils s'exécutent.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binaires : jamais convertis.
+*.png binary
+*.jpg binary
+*.ico binary
+*.jar binary

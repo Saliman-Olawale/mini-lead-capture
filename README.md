@@ -12,10 +12,22 @@ organisation en monorepo.
 | Tests hub | JUnit 6, Mockito, Testcontainers 2, WireMock 3.13.2, ArchUnit 1.5.1 |
 | Base | PostgreSQL **18** en local (à caler sur la version de votre projet Neon) |
 | Front | Angular **22**, Node.js **26 LTS**, Vitest, Playwright |
-| Salesforce | Projet SFDX, API **67.0**, Salesforce CLI `sf` |
-| CI | GitHub Actions : un job par dossier + check agrégé `ci-status` |
+| Salesforce | Projet SFDX, API **68.0** (Apex en mode utilisateur : permission set `Mini_Lead_Capture`), CLI `sf` || CI | GitHub Actions : un job par dossier + check agrégé `ci-status` |
 
 ## Structure
+
+## Fonctionnalités
+
+- **Capture hors ligne** : chaque contact est d'abord écrit dans IndexedDB (file `outbox`), puis envoyé au hub ;
+  relances automatiques à 10, 15, 30 et 60 s, au retour du réseau et au retour au premier plan.
+- **Aucun blocage de file** : un contact en erreur n'empêche jamais les suivants de partir ; après 5 erreurs
+  serveur, il passe dans les refus.
+- **Contacts refusés conservés** (magasin `rejected`) : boutons « Corriger » (renvoi qui remplace le refus)
+  et « Supprimer ».
+- **Idempotence de bout en bout** : le `clientCaptureId` généré sur le téléphone est l'identifiant du contact
+  dans le hub (clé primaire) et dans Salesforce (`External_Id__c`). Un renvoi ne crée ni doublon ni second Lead.
+- **Suivi CRM** : colonne `crm_status` (`PENDING`, `SYNCED`, `REJECTED`) et `crm_reference` (Id du Lead).
+- **Doublons Salesforce** : refusés en 422 avec le code `DUPLICATE` (réponse 409 de l'Apex).
 
 ```
 mini-lead-capture/
@@ -67,11 +79,47 @@ adapter/out/persistence   adapter/out/crm
 | Contrat | `SalesforceCrmAdapterContractTest` : requête envoyée et erreur 400 | WireMock |
 | Intégration de composants | `JpaContactRepositoryAdapterIntegrationTest` : JPA, Flyway et vrai Postgres | Testcontainers |
 | Architecture | `HexagonalArchitectureTest` | ArchUnit |
-| Composant (Salesforce) | `ContactLeadServiceTest.cls` : création, idempotence, 400 | Apex `@isTest` |
-| Système (E2E) | Scénario hors ligne, à écrire | Playwright |
+| Composant (Salesforce) | `ContactLeadServiceTest.cls` : création, idempotence, prénom/nom/email manquants (400) | Apex `@isTest` |
+| Composant (web) | File IndexedDB, service de capture, formulaire, classement des erreurs HTTP | Vitest, fake-indexeddb, HttpTestingController || Système (E2E) | Scénario hors ligne, à écrire | Playwright |
 
-## Lancer en local
+## Lancer en local (Windows, PowerShell)
 
+Prérequis : Docker Desktop démarré. Postgres écoute sur le port **5433** (le 5432 est souvent pris par une
+installation locale).
+
+```powershell
+docker compose up -d postgres
+cd hub; .\mvnw.cmd verify                 # tous les tests (Docker requis pour Testcontainers)
+.\mvnw.cmd spring-boot:run                # profil par défaut : leads écrits dans leads-export.csv
+```
+
+Dans un second terminal :
+
+```powershell
+cd web; npm ci; npx ng serve              # http://localhost:4200, /api relayé vers le hub (proxy.conf.json)
+```
+
+### Avec Salesforce
+
+```powershell
+cd salesforce
+sf org login web --alias mini-dev
+sf project deploy start --target-org mini-dev
+sf org assign permset --name Mini_Lead_Capture --target-org mini-dev
+sf apex run test --target-org mini-dev --class-names ContactLeadServiceTest --result-format human --code-coverage --wait 10
+```
+
+Puis, **dans le terminal qui lance le hub** (les variables `$env:` ne vivent que dans ce terminal) :
+
+```powershell
+$env:SALESFORCE_BASE_URL     = "https://<votre-domaine>.my.salesforce.com"
+$env:SALESFORCE_ACCESS_TOKEN = (sf org auth show-access-token --target-org mini-dev --json | ConvertFrom-Json).result.accessToken
+$env:SALESFORCE_ACCESS_TOKEN.Length       # vérifie sans afficher le jeton
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=salesforce"
+```
+
+⚠️ `sf org display` masque désormais le jeton (`[REDACTED]`). Le jeton d'accès expire : refaites cette étape si
+le hub répond 503 « CRM momentanément indisponible ». Ne collez jamais un jeton dans un fichier ou un chat.
 ```bash
 cd hub && ./mvnw verify          # tous les tests (Docker doit tourner pour Testcontainers)
 cd .. && docker compose up --build
@@ -100,6 +148,7 @@ cd ../hub && ./mvnw spring-boot:run -Dspring-boot.run.profiles=salesforce
   Client App en Client Credentials.
 - Pas d'authentification (lien magique), pas de déploiement Cloud Run ni
   Neon. Ce sont de bons exercices pour la suite.
+- Un Lead déjà existant est **refusé** ; dans CaptureAnywhere, chaque capture crée un `Lead_Capture__c` rattaché au Lead existant.
 
 ## Sources
 
