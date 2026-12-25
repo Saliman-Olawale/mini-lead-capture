@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { ContactDraft, ContactInput, RejectedCapture, newDraft } from './contact';
-import { ContactApiPort, RejectedSendError } from './contact-api';
+import { ContactApiPort, RejectedSendError,TransientSendError } from './contact-api';
 import { OfflineQueuePort } from './offline-queue';
 
 /** Résultat d'une capture, tel que le formulaire doit l'afficher. */
@@ -11,6 +11,8 @@ export type CaptureOutcome =
 
 /** Délais entre deux tentatives après un échec passager (ADR-005 de CaptureAnywhere). */
 export const RETRY_DELAYS_MS: readonly number[] = [10_000, 15_000, 30_000, 60_000];
+/** Au-delà, un contact qui fait échouer le hub passe dans les refus au lieu d'être retenté sans fin. */
+export const MAX_SERVER_ATTEMPTS = 5;
 
 /**
  * Use case « capturer un contact », offline-first :
@@ -41,6 +43,8 @@ export class CaptureService {
   /** Captures dont un appel à capture() attend le résultat. */
   private readonly awaiting = new Set<string>();
   private readonly settled = new Map<string, CaptureOutcome>();
+  /** Nombre d'erreurs serveur par contact (en mémoire : repart de zéro au rechargement de l'app). */
+  private readonly serverFailures = new Map<string, number>();
 
   constructor() {
     const onOnline = (): void => this.retryNow();
@@ -98,46 +102,68 @@ export class CaptureService {
   private async runDrain(): Promise<void> {
     this._syncing.set(true);
     try {
-      // On relit la file à chaque passage : une capture arrivée pendant le vidage est aussi envoyée.
       for (;;) {
         const batch = await this.queue.getAll();
         if (batch.length === 0) {
           this.retryAttempt = 0;
           return;
         }
+        let someFailed = false;
         for (const draft of batch) {
-          const keepGoing = await this.sendOne(draft);
-          if (!keepGoing) {
-            this.scheduleRetry();
+          const result = await this.sendOne(draft);
+          if (result === 'unreachable') {
+            this.scheduleRetry();   // hub injoignable : les suivants échoueraient aussi, inutile d'insister
             return;
           }
+          if (result === 'failed') someFailed = true;   // CE contact échoue, les suivants passent quand même
         }
+        if (someFailed) {
+          this.scheduleRetry();     // on retentera les contacts en échec plus tard, sans boucler
+          return;
+        }
+        // Tout est passé : on relit la file, une capture a pu arriver pendant l'envoi.
       }
     } finally {
       this._syncing.set(false);
     }
   }
 
-  /** @returns false si l'échec est passager : il faut s'arrêter et réessayer plus tard. */
-  private async sendOne(draft: ContactDraft): Promise<boolean> {
+  /** 'done' = envoyé ou refusé (sorti de la file) ; 'failed' = erreur serveur, on réessaiera ; 'unreachable' = hub injoignable. */
+  private async sendOne(draft: ContactDraft): Promise<'done' | 'failed' | 'unreachable'> {
     const id = draft.clientCaptureId;
     try {
       await this.api.send(draft);
       await this.queue.remove(id);
+      this.serverFailures.delete(id);
       this.settle(id, { kind: 'sent' });
-      return true;
+      return 'done';
     } catch (error: unknown) {
       if (error instanceof RejectedSendError) {
-        // Réessayer ne changerait rien : on déplace le contact parmi les refus (une seule transaction).
-        await this.queue.moveToRejected({ draft, reason: error.message, rejectedAt: new Date().toISOString() });
-        await this.refreshRejected();
-        this.settle(id, { kind: 'rejected', reason: error.message, clientCaptureId: id });
-        return true;
+        await this.reject(draft, error.message);
+        return 'done';
       }
-      return false; // passager : le contact reste en file
+      if (error instanceof TransientSendError && error.origin === 'server') {
+        const failures = (this.serverFailures.get(id) ?? 0) + 1;
+        if (failures >= MAX_SERVER_ATTEMPTS) {
+          await this.reject(draft, `Échec après ${failures} tentatives : ${error.message}`);
+          return 'done';
+        }
+        this.serverFailures.set(id, failures);
+        return 'failed';
+      }
+      return 'unreachable';
     } finally {
       await this.refreshPending();
     }
+  }
+
+  /** Sort le contact de la file et le range parmi les refus (une seule transaction IndexedDB). */
+  private async reject(draft: ContactDraft, reason: string): Promise<void> {
+    const id = draft.clientCaptureId;
+    await this.queue.moveToRejected({ draft, reason, rejectedAt: new Date().toISOString() });
+    this.serverFailures.delete(id);
+    await this.refreshRejected();
+    this.settle(id, { kind: 'rejected', reason, clientCaptureId: id });
   }
 
   private settle(id: string, outcome: CaptureOutcome): void {

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CaptureService, RETRY_DELAYS_MS } from './capture.service';
+import { CaptureService, RETRY_DELAYS_MS, MAX_SERVER_ATTEMPTS } from './capture.service';
 import { ContactDraft, ContactInput, RejectedCapture } from './contact';
 import { ContactApiPort, RejectedSendError, TransientSendError } from './contact-api';
 import { OfflineQueuePort } from './offline-queue';
@@ -34,12 +34,17 @@ class InMemoryQueue extends OfflineQueuePort {
 }
 
 /** Faux adaptateur d'API, dont on choisit la réponse dans chaque test. */
+/** Faux adaptateur d'API, dont on choisit la réponse dans chaque test. */
 class ScriptedApi extends ContactApiPort {
   readonly sent: ContactDraft[] = [];
   next: 'ok' | 'transient' | 'rejected' = 'ok';
+  /** Emails pour lesquels le hub répond toujours en erreur serveur (ex. 500 de l'Apex). */
+  readonly serverFailsFor = new Set<string>();
+
   override async send(d: ContactDraft): Promise<void> {
-    if (this.next === 'transient') throw new TransientSendError('réseau coupé');
+    if (this.next === 'transient') throw new TransientSendError('réseau coupé');   // 'unreachable'
     if (this.next === 'rejected') throw new RejectedSendError('email invalide', 422);
+    if (this.serverFailsFor.has(d.email)) throw new TransientSendError('CRM momentanément indisponible', 'server');
     this.sent.push(d);
   }
 }
@@ -159,5 +164,42 @@ describe('CaptureService', () => {
     await service.drain();
 
     expect(api.sent).toHaveLength(1);
+  });
+
+
+  it('une erreur serveur sur un contact ne bloque pas les suivants', async () => {
+    api.serverFailsFor.add(ADA.email);
+    const service = createService();
+
+    const first = await service.capture(ADA);
+    const second = await service.capture(GRACE);
+
+    expect(first).toEqual({ kind: 'queued' });
+    expect(second).toEqual({ kind: 'sent' });
+    expect(api.sent.map((d) => d.lastName)).toEqual(['Hopper']);
+    expect(service.pending()).toBe(1);   // seule Ada reste en file
+  });
+
+  it(`après ${MAX_SERVER_ATTEMPTS} erreurs serveur, le contact passe dans les refus`, async () => {
+    api.serverFailsFor.add(ADA.email);
+    const service = createService();
+    await service.capture(ADA);                                         // tentative 1
+
+    for (let i = 1; i < MAX_SERVER_ATTEMPTS; i++) await service.drain(); // tentatives 2 à 5
+
+    expect(service.pending()).toBe(0);
+    expect(service.rejected()).toHaveLength(1);
+    expect(service.rejected()[0].reason).toContain(`${MAX_SERVER_ATTEMPTS} tentatives`);
+  });
+
+  it('un réseau coupé ne compte jamais comme une tentative', async () => {
+    api.next = 'transient';
+    const service = createService();
+    await service.capture(ADA);
+
+    for (let i = 0; i < MAX_SERVER_ATTEMPTS * 2; i++) await service.drain();
+
+    expect(service.rejected()).toEqual([]);
+    expect(service.pending()).toBe(1);   // toujours en file, il partira au retour du réseau
   });
 });

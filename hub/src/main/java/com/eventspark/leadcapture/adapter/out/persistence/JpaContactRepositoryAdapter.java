@@ -34,11 +34,12 @@ public class JpaContactRepositoryAdapter implements ContactRepositoryPort {
     }
 
     private static ContactEntity toEntity(Contact c) {
-        return new ContactEntity(c.id().value(), c.firstName(), c.lastName(), c.email(), c.company(), c.capturedAt());
+        return new ContactEntity(c.id().value(), c.firstName(), c.lastName(), c.email(),
+                                 c.company(), c.capturedAt(),c.crmStatus(), c.crmReference());
     }
 
     private static Contact toDomain(ContactEntity e) {
         return new Contact(ContactId.of(e.getId()), e.getFirstName(), e.getLastName(),
-                e.getEmail(), e.getCompany(), e.getCapturedAt());
+                e.getEmail(), e.getCompany(), e.getCapturedAt(),e.getCrmStatus(), e.getCrmReference());
     }
 }

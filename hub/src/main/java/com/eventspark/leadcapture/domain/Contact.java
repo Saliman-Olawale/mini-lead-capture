@@ -21,18 +21,34 @@ public final class Contact {
     private final String email;
     private final String company;
     private final Instant capturedAt;
+    private final CrmStatus crmStatus;
+    /** Référence côté CRM (Id du Lead Salesforce, ou "csv:..."), connue une fois synchronisé. */
+    private final String crmReference;
 
-    public Contact(ContactId id, String firstName, String lastName, String email, String company, Instant capturedAt) {
+    public Contact(ContactId id, String firstName, String lastName, String email, String company,
+                     Instant capturedAt, CrmStatus crmStatus, String crmReference) {
         this.id = Objects.requireNonNull(id, "id");
         this.firstName = requireText(firstName, "firstName");
         this.lastName = requireText(lastName, "lastName");
         this.email = requireEmail(email);
         this.company = (company == null || company.isBlank()) ? NOT_PROVIDED : company.strip();
         this.capturedAt = Objects.requireNonNull(capturedAt, "capturedAt");
+        this.crmStatus = Objects.requireNonNull(crmStatus, "crmStatus");
+        this.crmReference = crmReference;
     }
 
-    public static Contact capture(String firstName, String lastName, String email, String company) {
-        return new Contact(ContactId.newId(), firstName, lastName, email, company, Instant.now());
+        /** Nouvelle capture : l'identifiant vient de l'appareil (clé d'idempotence), statut PENDING. */
+    public static Contact capture(ContactId id,String firstName, String lastName, String email, String company) {
+        return new Contact(id, firstName, lastName, email, company, Instant.now(), CrmStatus.PENDING, null);
+    }
+
+        /** Le contact est dans le CRM. Renvoie une NOUVELLE instance : Contact reste immuable. */
+    public Contact markSynced(String crmReference) {
+        return new Contact(id, firstName, lastName, email, company, capturedAt, CrmStatus.SYNCED, crmReference);
+    }
+
+    public Contact markRejected() {
+        return new Contact(id, firstName, lastName, email, company, capturedAt, CrmStatus.REJECTED, null);
     }
 
     private static String requireText(String value, String field) {
@@ -57,4 +73,7 @@ public final class Contact {
     public String email() { return email; }
     public String company() { return company; }
     public Instant capturedAt() { return capturedAt; }
+    public CrmStatus crmStatus() { return crmStatus; }
+    public String crmReference() { return crmReference; }
+    public boolean isSynced() { return crmStatus == CrmStatus.SYNCED; }
 }

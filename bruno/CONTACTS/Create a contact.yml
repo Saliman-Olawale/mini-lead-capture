@@ -8,7 +8,7 @@ http:
   url: http://localhost:8080/api/contacts
   body:
     type: json
-    data: '{ "firstName": "Jean", "lastName": "Louis", "email": "jl@example.com", "company": "Engines" }'
+    data: '{ "clientCaptureId": "3f1c2b9e-7a4d-4e8b-9c21-5d6e7f8a9b01", "firstName": "Jean", "lastName": "Louis", "email": "jl@example.com", "company": "Engines" }'
   auth: inherit
 
 settings:

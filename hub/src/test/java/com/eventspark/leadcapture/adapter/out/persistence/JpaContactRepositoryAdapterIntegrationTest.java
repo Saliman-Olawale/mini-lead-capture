@@ -1,6 +1,8 @@
 package com.eventspark.leadcapture.adapter.out.persistence;
 
 import com.eventspark.leadcapture.domain.Contact;
+import com.eventspark.leadcapture.domain.ContactId;
+import com.eventspark.leadcapture.domain.CrmStatus;
 import com.eventspark.leadcapture.port.out.ContactRepositoryPort;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,7 +31,7 @@ class JpaContactRepositoryAdapterIntegrationTest {
 
     @Test
     void un_contact_sauvegarde_est_relu_a_l_identique() {
-        Contact contact = Contact.capture("Ada", "Lovelace", "ada@example.com", null);
+        Contact contact = Contact.capture(ContactId.newId(),"Ada", "Lovelace", "ada@example.com", null);
 
         repository.save(contact);
 
@@ -38,5 +40,16 @@ class JpaContactRepositoryAdapterIntegrationTest {
         assertEquals("Lovelace", relu.lastName());
         assertEquals("ada@example.com", relu.email());
         assertEquals("[Not provided]", relu.company());
+    }
+
+    @Test
+    void le_statut_crm_est_mis_a_jour_sur_la_meme_ligne() {
+        Contact contact = repository.save(Contact.capture(ContactId.newId(), "Ada", "Lovelace", "ada@example.com", null));
+
+        repository.save(contact.markSynced("00Q000000000001AAA"));
+
+        Contact relu = repository.findById(contact.id()).orElseThrow();
+        assertEquals(CrmStatus.SYNCED, relu.crmStatus());
+        assertEquals("00Q000000000001AAA", relu.crmReference());
     }
 }

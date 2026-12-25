@@ -46,8 +46,13 @@ global with sharing class ContactLeadService {
         try {
             insert as user newLead;
         } catch (DmlException e) {
-            if (DATA_ERRORS.contains(e.getDmlType(0))) {
-                return badRequest(e.getDmlMessage(0));
+            StatusCode code = e.getDmlType(0);
+            if (code == StatusCode.DUPLICATES_DETECTED) {
+                RestContext.response.statusCode = 409;   // Conflict : un Lead équivalent existe déjà
+                return new LeadResponse(null, 'DUPLICATES_DETECTED');
+            }
+            if (DATA_ERRORS.contains(code)) {
+                return badRequest(e.getDmlMessage(0));   // données invalides : 400
             }
             throw e; // droits, verrouillage... : vraie erreur serveur, le hub réessaiera
         }
