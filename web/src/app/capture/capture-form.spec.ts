@@ -169,4 +169,22 @@ describe('CaptureForm', () => {
 
     expect(service.dismissRejected).toHaveBeenCalledWith('rej-1');
   });
+
+    it('refuse un prénom fait uniquement d’espaces', async () => {
+    await setup();
+
+    fillValid({ firstName: '   ' });
+    await submit();
+
+    expect(service.capture).not.toHaveBeenCalled();
+    expect(el.textContent).toContain('Le prénom est obligatoire');
+  });
+
+  it('limite chaque champ à la longueur acceptée par Salesforce', async () => {
+    await setup();
+
+    expect(input('firstName').maxLength).toBe(40);
+    expect(input('lastName').maxLength).toBe(80);
+    expect(input('email').maxLength).toBe(80);
+  });
 });
